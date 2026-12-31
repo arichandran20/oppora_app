@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../../domain/entities/opposite_pair.dart';
+import '../../domain/entities/study_history_entry.dart';
 import '../../domain/entities/word_enums.dart';
 import '../controllers/oppor_controller.dart';
 import '../widgets/adaptive_scaffold.dart';
@@ -152,6 +153,10 @@ class _MatchGameScreenState extends State<MatchGameScreen> {
 
       if (_matchedIds.length == _leftItems.length) {
         _timer?.cancel();
+        widget.controller.recordWordsStudied(
+          _leftItems.map((p) => p.id),
+          source: StudySource.matchGame,
+        );
         widget.controller.recordStudyActivity(
           count: _leftItems.length.clamp(1, 8),
         );

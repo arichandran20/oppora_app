@@ -16,6 +16,7 @@ class OppositePairCard extends StatelessWidget {
     required this.isMastered,
     required this.onTap,
     required this.onToggleSaved,
+    this.onSpeak,
     this.showExample = true,
     this.matchReasonLabel,
   });
@@ -25,6 +26,7 @@ class OppositePairCard extends StatelessWidget {
   final bool isMastered;
   final VoidCallback onTap;
   final VoidCallback onToggleSaved;
+  final VoidCallback? onSpeak;
   final bool showExample;
   final String? matchReasonLabel;
 
@@ -93,6 +95,22 @@ class OppositePairCard extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (onSpeak != null)
+                    IconButton(
+                      tooltip: 'Hear pronunciation',
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints(
+                        minWidth: 34,
+                        minHeight: 34,
+                      ),
+                      padding: EdgeInsets.zero,
+                      onPressed: onSpeak,
+                      icon: Icon(
+                        Icons.volume_up_outlined,
+                        size: 20,
+                        color: oppor.wordAccent,
+                      ),
+                    ),
                   IconButton(
                     tooltip: isSaved ? 'Remove bookmark' : 'Save pair',
                     visualDensity: VisualDensity.compact,

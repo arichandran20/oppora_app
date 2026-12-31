@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../../domain/entities/opposite_pair.dart';
+import '../../domain/entities/study_history_entry.dart';
 import '../../domain/entities/word_enums.dart';
 import '../controllers/oppor_controller.dart';
 import '../widgets/adaptive_scaffold.dart';
@@ -142,6 +143,10 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> {
     );
 
     widget.controller.setMastered(current.id, knewIt);
+    widget.controller.recordWordStudied(
+      current.id,
+      source: StudySource.flashcards,
+    );
     widget.controller.recordStudyActivity(count: 1);
 
     setState(() {
@@ -566,6 +571,9 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> {
                                                   onToggleSaved: () => widget
                                                       .controller
                                                       .toggleSaved(basePair.id),
+                                                  onSpeak: (text) => widget
+                                                      .controller
+                                                      .speakText(text),
                                                 );
                                               },
                                             ),

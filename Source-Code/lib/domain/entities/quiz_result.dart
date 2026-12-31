@@ -27,6 +27,9 @@ class QuizResult {
     required this.totalCount,
     required this.categoryFilter,
     required this.answers,
+    this.isTimed = false,
+    this.scorePoints = 0,
+    this.secondsPerQuestion = 0,
   });
 
   final String id;
@@ -36,6 +39,9 @@ class QuizResult {
   final int totalCount;
   final String? categoryFilter;
   final List<QuizAnswerRecord> answers;
+  final bool isTimed;
+  final int scorePoints;
+  final int secondsPerQuestion;
 
   double get accuracy => totalCount == 0 ? 0 : correctCount / totalCount;
 
@@ -56,6 +62,9 @@ class QuizResult {
       'correctCount': correctCount,
       'totalCount': totalCount,
       'categoryFilter': categoryFilter,
+      'isTimed': isTimed,
+      'scorePoints': scorePoints,
+      'secondsPerQuestion': secondsPerQuestion,
     };
   }
 
@@ -68,6 +77,9 @@ class QuizResult {
       correctCount: json['correctCount'] as int? ?? 0,
       totalCount: json['totalCount'] as int? ?? 0,
       categoryFilter: json['categoryFilter'] as String?,
+      isTimed: json['isTimed'] as bool? ?? false,
+      scorePoints: json['scorePoints'] as int? ?? 0,
+      secondsPerQuestion: json['secondsPerQuestion'] as int? ?? 0,
       answers: const <QuizAnswerRecord>[],
     );
   }

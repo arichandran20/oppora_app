@@ -475,6 +475,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                             isSaved: controller.isSaved(pair.id),
                             isMastered: controller.isMastered(pair.id),
                             matchReasonLabel: matchLabel,
+                            onSpeak: () => controller.speakPair(pair),
                             onToggleSaved: () =>
                                 controller.toggleSaved(pair.id),
                             onTap: () {
@@ -523,6 +524,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                                   .matchType
                                                   .label
                                               : null,
+                                          onSpeak: () => controller.speakPair(
+                                            results[start + col],
+                                          ),
                                           onToggleSaved: () =>
                                               controller.toggleSaved(
                                             results[start + col].id,

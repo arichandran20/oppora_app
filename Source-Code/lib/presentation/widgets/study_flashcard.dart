@@ -22,6 +22,7 @@ class StudyFlashcard extends StatelessWidget {
     required this.onFlip,
     required this.onToggleHint,
     required this.onToggleSaved,
+    this.onSpeak,
     this.swipeProgress = 0.0,
   });
 
@@ -33,6 +34,7 @@ class StudyFlashcard extends StatelessWidget {
   final VoidCallback onFlip;
   final VoidCallback onToggleHint;
   final VoidCallback onToggleSaved;
+  final ValueChanged<String>? onSpeak;
 
   /// Normalized horizontal drag in `[-1.0, 1.0]`:
   /// positive → "Got It!", negative → "Still Learning".
@@ -71,6 +73,7 @@ class StudyFlashcard extends StatelessWidget {
                     isSaved: isSaved,
                     isMastered: isMastered,
                     onToggleSaved: onToggleSaved,
+                    onSpeak: onSpeak,
                   ),
                 )
               : _CardFront(
@@ -80,6 +83,7 @@ class StudyFlashcard extends StatelessWidget {
                   isMastered: isMastered,
                   onToggleHint: onToggleHint,
                   onToggleSaved: onToggleSaved,
+                  onSpeak: onSpeak,
                 );
 
           final stampOpacity = swipeProgress.abs().clamp(0.0, 1.0);
@@ -188,6 +192,7 @@ class _CardFront extends StatelessWidget {
     required this.isMastered,
     required this.onToggleHint,
     required this.onToggleSaved,
+    this.onSpeak,
   });
 
   final OppositePair pair;
@@ -196,6 +201,7 @@ class _CardFront extends StatelessWidget {
   final bool isMastered;
   final VoidCallback onToggleHint;
   final VoidCallback onToggleSaved;
+  final ValueChanged<String>? onSpeak;
 
   @override
   Widget build(BuildContext context) {
@@ -316,12 +322,30 @@ class _CardFront extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 6),
-                Text(
-                  pair.wordPhonetic,
-                  style: context.textTheme.titleMedium?.copyWith(
-                    color: context.colors.onSurfaceVariant,
-                    fontWeight: FontWeight.w400,
-                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      pair.wordPhonetic,
+                      style: context.textTheme.titleMedium?.copyWith(
+                        color: context.colors.onSurfaceVariant,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                    if (onSpeak != null) ...[
+                      const SizedBox(width: 6),
+                      IconButton.filledTonal(
+                        tooltip: 'Hear pronunciation of ${pair.word}',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => onSpeak!(pair.word),
+                        style: IconButton.styleFrom(
+                          backgroundColor: oppor.wordContainer,
+                          foregroundColor: oppor.wordAccent,
+                        ),
+                        icon: const Icon(Icons.volume_up_rounded, size: 18),
+                      ),
+                    ],
+                  ],
                 ),
                 const SizedBox(height: AppConstants.spaceLg),
                 AnimatedSwitcher(
@@ -416,12 +440,14 @@ class _CardBack extends StatelessWidget {
     required this.isSaved,
     required this.isMastered,
     required this.onToggleSaved,
+    this.onSpeak,
   });
 
   final OppositePair pair;
   final bool isSaved;
   final bool isMastered;
   final VoidCallback onToggleSaved;
+  final ValueChanged<String>? onSpeak;
 
   @override
   Widget build(BuildContext context) {
@@ -513,11 +539,29 @@ class _CardBack extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 2),
-                  Text(
-                    pair.oppositePhonetic,
-                    style: context.textTheme.bodyMedium?.copyWith(
-                      color: context.colors.onSurfaceVariant,
-                    ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        pair.oppositePhonetic,
+                        style: context.textTheme.bodyMedium?.copyWith(
+                          color: context.colors.onSurfaceVariant,
+                        ),
+                      ),
+                      if (onSpeak != null) ...[
+                        const SizedBox(width: 6),
+                        IconButton.filledTonal(
+                          tooltip: 'Hear pronunciation of ${pair.opposite}',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => onSpeak!(pair.opposite),
+                          style: IconButton.styleFrom(
+                            backgroundColor: oppor.oppositeContainer,
+                            foregroundColor: oppor.oppositeAccent,
+                          ),
+                          icon: const Icon(Icons.volume_up_rounded, size: 18),
+                        ),
+                      ],
+                    ],
                   ),
                   const SizedBox(height: AppConstants.spaceXs),
                   Text(

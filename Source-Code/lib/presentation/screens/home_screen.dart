@@ -19,6 +19,7 @@ import 'fill_blanks_screen.dart';
 import 'match_game_screen.dart';
 import 'splash_screen.dart';
 import 'word_detail_screen.dart';
+import 'word_scramble_screen.dart';
 
 /// Professional learning dashboard bringing together global search, daily word
 /// spotlight, category mastery, overall progress, and quick study actions.
@@ -261,6 +262,7 @@ class _HomeScreenState extends State<HomeScreen> {
               isMastered: controller.isMastered(wordOfDay.id),
               onToggleSaved: () => controller.toggleSaved(wordOfDay.id),
               onToggleMastered: () => controller.toggleMastered(wordOfDay.id),
+              onSpeakPair: () => controller.speakPair(wordOfDay),
               onNextPair: () => setState(() => _dailyOffset++),
               onResetToday: () => setState(() => _dailyOffset = 0),
               onOpen: () => showWordDetailScreen(
@@ -335,72 +337,164 @@ class _HomeScreenState extends State<HomeScreen> {
               },
             ),
             const SizedBox(height: AppConstants.spaceSm),
-            // Highlighted Fill-in-the-Blanks quick practice banner
-            Card(
-              clipBehavior: Clip.antiAlias,
-              color: oppor.oppositeContainer.withValues(alpha: 0.48),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppConstants.radiusLg),
-                side: BorderSide(
-                  color: oppor.oppositeAccent.withValues(alpha: 0.28),
-                ),
-              ),
-              child: InkWell(
-                onTap: () => showFillBlanksScreen(
-                  context: context,
-                  controller: controller,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppConstants.spaceMd,
-                    vertical: AppConstants.spaceSm + 2,
+            // Highlighted Fill-in-the-Blanks & Word Scramble quick practice strip
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final blanksCard = Card(
+                  clipBehavior: Clip.antiAlias,
+                  color: oppor.oppositeContainer.withValues(alpha: 0.48),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppConstants.radiusLg),
+                    side: BorderSide(
+                      color: oppor.oppositeAccent.withValues(alpha: 0.28),
+                    ),
                   ),
-                  child: Row(
+                  child: InkWell(
+                    onTap: () => showFillBlanksScreen(
+                      context: context,
+                      controller: controller,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppConstants.spaceMd,
+                        vertical: AppConstants.spaceSm + 2,
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color: oppor.oppositeAccent,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Icon(
+                              Icons.edit_note_rounded,
+                              color: Colors.white,
+                              size: 22,
+                            ),
+                          ),
+                          const SizedBox(width: AppConstants.spaceSm),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Fill in the Blanks',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: context.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                Text(
+                                  'Word bank or typing practice',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: context.textTheme.labelSmall?.copyWith(
+                                    color: context.colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            Icons.arrow_forward_rounded,
+                            color: oppor.oppositeAccent,
+                            size: 20,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+
+                final scrambleCard = Card(
+                  clipBehavior: Clip.antiAlias,
+                  color: oppor.successContainer.withValues(alpha: 0.52),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppConstants.radiusLg),
+                    side: BorderSide(
+                      color: oppor.success.withValues(alpha: 0.28),
+                    ),
+                  ),
+                  child: InkWell(
+                    onTap: () => showWordScrambleScreen(
+                      context: context,
+                      controller: controller,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppConstants.spaceMd,
+                        vertical: AppConstants.spaceSm + 2,
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color: oppor.success,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Icon(
+                              Icons.spellcheck_rounded,
+                              color: Colors.white,
+                              size: 22,
+                            ),
+                          ),
+                          const SizedBox(width: AppConstants.spaceSm),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Word Scramble',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: context.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                Text(
+                                  'Unscramble opposite words',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: context.textTheme.labelSmall?.copyWith(
+                                    color: context.colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            Icons.arrow_forward_rounded,
+                            color: oppor.success,
+                            size: 20,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+
+                if (constraints.maxWidth >= 560) {
+                  return Row(
                     children: [
-                      Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          color: oppor.oppositeAccent,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(
-                          Icons.edit_note_rounded,
-                          color: Colors.white,
-                          size: 22,
-                        ),
-                      ),
+                      Expanded(child: blanksCard),
                       const SizedBox(width: AppConstants.spaceSm),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Fill in the Blanks Practice',
-                              style: context.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            Text(
-                              'Complete real-life sentences via Word Bank or Typing',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: context.textTheme.labelSmall?.copyWith(
-                                color: context.colors.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Icon(
-                        Icons.arrow_forward_rounded,
-                        color: oppor.oppositeAccent,
-                        size: 20,
-                      ),
+                      Expanded(child: scrambleCard),
                     ],
-                  ),
-                ),
-              ),
+                  );
+                }
+                return Column(
+                  children: [
+                    blanksCard,
+                    const SizedBox(height: AppConstants.spaceSm),
+                    scrambleCard,
+                  ],
+                );
+              },
             ),
             const SizedBox(height: AppConstants.spaceXl),
 
@@ -1198,6 +1292,7 @@ class _DailyWordSpotlightCard extends StatelessWidget {
     required this.isMastered,
     required this.onToggleSaved,
     required this.onToggleMastered,
+    required this.onSpeakPair,
     required this.onNextPair,
     required this.onResetToday,
     required this.onOpen,
@@ -1209,6 +1304,7 @@ class _DailyWordSpotlightCard extends StatelessWidget {
   final bool isMastered;
   final VoidCallback onToggleSaved;
   final VoidCallback onToggleMastered;
+  final VoidCallback onSpeakPair;
   final VoidCallback onNextPair;
   final VoidCallback onResetToday;
   final VoidCallback onOpen;
@@ -1275,6 +1371,16 @@ class _DailyWordSpotlightCard extends StatelessWidget {
                         color: context.colors.onSurfaceVariant,
                         fontWeight: FontWeight.w600,
                       ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Hear pronunciation',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: onSpeakPair,
+                    icon: Icon(
+                      Icons.volume_up_outlined,
+                      size: 20,
+                      color: oppor.wordAccent,
                     ),
                   ),
                   IconButton(

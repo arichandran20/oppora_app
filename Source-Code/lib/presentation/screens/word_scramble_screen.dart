@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../../domain/entities/opposite_pair.dart';
+import '../../domain/entities/study_history_entry.dart';
 import '../../domain/entities/word_enums.dart';
 import '../controllers/oppor_controller.dart';
 import '../widgets/adaptive_scaffold.dart';
@@ -316,6 +317,10 @@ class _WordScrambleScreenState extends State<WordScrambleScreen> {
     final attempt = _answerSlots.map((t) => t!.char).join();
 
     if (attempt == _targetWord) {
+      widget.controller.recordWordStudied(
+        _currentPair.id,
+        source: StudySource.scramble,
+      );
       setState(() {
         _roundSolved = true;
         _revealed = false;

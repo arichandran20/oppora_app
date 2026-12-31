@@ -2,9 +2,11 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/services/speech_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/text_highlight.dart';
 import '../../domain/entities/opposite_pair.dart';
+import '../../domain/entities/study_history_entry.dart';
 import '../controllers/oppor_controller.dart';
 import '../widgets/adaptive_scaffold.dart';
 import '../widgets/category_visuals.dart';
@@ -57,6 +59,14 @@ class _WordDetailScreenState extends State<WordDetailScreen> {
     final found =
         widget.sequence.indexWhere((p) => p.id == widget.initialPair.id);
     _currentIndex = found >= 0 ? found : 0;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        widget.controller.recordWordStudied(
+          _basePair.id,
+          source: StudySource.detail,
+        );
+      }
+    });
   }
 
   OppositePair get _basePair => widget.sequence.isNotEmpty
@@ -71,6 +81,10 @@ class _WordDetailScreenState extends State<WordDetailScreen> {
       _swapped = false;
       _activePronouncedWord = null;
     });
+    widget.controller.recordWordStudied(
+      _basePair.id,
+      source: StudySource.detail,
+    );
   }
 
   Future<void> _copyToClipboard(String text, String message) async {
@@ -86,17 +100,27 @@ class _WordDetailScreenState extends State<WordDetailScreen> {
       );
   }
 
-  void _showPronunciationCue(String word, String phonetic) {
+  Future<void> _showPronunciationCue(
+    String word,
+    String phonetic, {
+    bool slow = false,
+  }) async {
     setState(() => _activePronouncedWord = word);
+    final spoken = await widget.controller.speakText(word, slow: slow);
+    if (!mounted) return;
+
     final stressNote = phonetic.contains('ˈ')
         ? 'Stress the syllable right after ˈ.'
         : 'Pronounce evenly in one crisp beat.';
+    final prefix = spoken
+        ? (slow ? 'Speaking slowly: ' : 'Speaking: ')
+        : 'TTS unavailable — ';
 
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text('$word  $phonetic  —  $stressNote'),
+          content: Text('$prefix$word  $phonetic  —  $stressNote'),
           action: SnackBarAction(
             label: 'Copy IPA',
             onPressed: () =>
@@ -111,6 +135,19 @@ class _WordDetailScreenState extends State<WordDetailScreen> {
         setState(() => _activePronouncedWord = null);
       }
     });
+  }
+
+  Future<void> _speakExample(String word, String sentence) async {
+    await widget.controller.speakText(sentence);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('Playing example for "$word"'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
   }
 
   @override
@@ -236,11 +273,16 @@ class _WordDetailScreenState extends State<WordDetailScreen> {
                   WordComparisonBanner(pair: pair),
                   const SizedBox(height: AppConstants.spaceMd),
 
-                  // Dedicated Pronunciation Guide card
+                  // Dedicated Pronunciation Guide card with real TTS playback
                   _PronunciationCompareCard(
                     pair: pair,
+                    accent: widget.controller.speechAccent,
                     activeWord: _activePronouncedWord,
-                    onTapWord: _showPronunciationCue,
+                    onAccentChanged: widget.controller.setSpeechAccent,
+                    onTapWord: (w, p) => _showPronunciationCue(w, p),
+                    onTapSlow: (w, p) =>
+                        _showPronunciationCue(w, p, slow: true),
+                    onHearPair: () => widget.controller.speakPair(pair),
                   ),
                   const SizedBox(height: AppConstants.spaceLg),
 
@@ -261,6 +303,8 @@ class _WordDetailScreenState extends State<WordDetailScreen> {
                           pair.word,
                           pair.wordPhonetic,
                         ),
+                        onSpeakExample: () =>
+                            _speakExample(pair.word, pair.wordExample),
                       );
                       final oppCard = _WordMeaningCard(
                         badge: 'OPPOSITE WORD',
@@ -277,6 +321,8 @@ class _WordDetailScreenState extends State<WordDetailScreen> {
                           pair.opposite,
                           pair.oppositePhonetic,
                         ),
+                        onSpeakExample: () =>
+                            _speakExample(pair.opposite, pair.oppositeExample),
                       );
 
                       if (constraints.maxWidth >= 640) {
@@ -460,13 +506,21 @@ class _WordDetailScreenState extends State<WordDetailScreen> {
 class _PronunciationCompareCard extends StatelessWidget {
   const _PronunciationCompareCard({
     required this.pair,
+    required this.accent,
     required this.activeWord,
+    required this.onAccentChanged,
     required this.onTapWord,
+    required this.onTapSlow,
+    required this.onHearPair,
   });
 
   final OppositePair pair;
+  final SpeechAccent accent;
   final String? activeWord;
+  final ValueChanged<SpeechAccent> onAccentChanged;
   final void Function(String word, String phonetic) onTapWord;
+  final void Function(String word, String phonetic) onTapSlow;
+  final VoidCallback onHearPair;
 
   @override
   Widget build(BuildContext context) {
@@ -486,12 +540,28 @@ class _PronunciationCompareCard extends StatelessWidget {
                   color: oppor.wordAccent,
                 ),
                 const SizedBox(width: 6),
-                Text(
-                  'PRONUNCIATION GUIDE (IPA)',
-                  style: context.textTheme.labelSmall?.copyWith(
-                    color: oppor.wordAccent,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.9,
+                Expanded(
+                  child: Text(
+                    'PRONUNCIATION & AUDIO (TTS)',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.textTheme.labelSmall?.copyWith(
+                      color: oppor.wordAccent,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.9,
+                    ),
+                  ),
+                ),
+                // Accent toggle chip (US / UK)
+                ActionChip(
+                  label: Text(accent.shortLabel),
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  tooltip: 'Switch pronunciation accent (${accent.label})',
+                  onPressed: () => onAccentChanged(
+                    accent == SpeechAccent.us
+                        ? SpeechAccent.uk
+                        : SpeechAccent.us,
                   ),
                 ),
               ],
@@ -524,8 +594,43 @@ class _PronunciationCompareCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: onHearPair,
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  icon: const Icon(Icons.play_arrow_rounded, size: 17),
+                  label: const Text('Hear Pair'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => onTapSlow(pair.word, pair.wordPhonetic),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                  icon: const Icon(Icons.slow_motion_video_rounded, size: 16),
+                  label: Text('Slow "${pair.word}"'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () =>
+                      onTapSlow(pair.opposite, pair.oppositePhonetic),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                  icon: const Icon(Icons.slow_motion_video_rounded, size: 16),
+                  label: Text('Slow "${pair.opposite}"'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
             Text(
-              'Tip: "ˈ" marks the stressed syllable and "ː" indicates a longer vowel sound. Tap either word to inspect & copy its IPA.',
+              'Tap any word to hear it aloud (${accent.label}). "ˈ" marks the stressed syllable.',
               style: context.textTheme.labelSmall?.copyWith(
                 color: context.colors.onSurfaceVariant,
               ),
@@ -621,6 +726,7 @@ class _WordMeaningCard extends StatelessWidget {
     required this.containerColor,
     required this.isHighlightingSound,
     required this.onPronounce,
+    required this.onSpeakExample,
   });
 
   final String badge;
@@ -633,6 +739,7 @@ class _WordMeaningCard extends StatelessWidget {
   final Color containerColor;
   final bool isHighlightingSound;
   final VoidCallback onPronounce;
+  final VoidCallback onSpeakExample;
 
   @override
   Widget build(BuildContext context) {
@@ -726,13 +833,46 @@ class _WordMeaningCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'EXAMPLE',
-                    style: context.textTheme.labelSmall?.copyWith(
-                      color: context.colors.onSurfaceVariant,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.7,
-                    ),
+                  Row(
+                    children: [
+                      Text(
+                        'EXAMPLE',
+                        style: context.textTheme.labelSmall?.copyWith(
+                          color: context.colors.onSurfaceVariant,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.7,
+                        ),
+                      ),
+                      const Spacer(),
+                      InkWell(
+                        onTap: onSpeakExample,
+                        borderRadius: BorderRadius.circular(8),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 2,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.volume_up_outlined,
+                                size: 14,
+                                color: accentColor,
+                              ),
+                              const SizedBox(width: 3),
+                              Text(
+                                'Listen',
+                                style: context.textTheme.labelSmall?.copyWith(
+                                  color: accentColor,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 4),
                   Text.rich(

@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/services/speech_service.dart';
 import '../../core/utils/form_validators.dart';
 import '../../core/utils/text_highlight.dart';
 import '../../domain/entities/opposite_pair.dart';
 import '../../domain/entities/quiz_question.dart';
 import '../../domain/entities/quiz_result.dart';
+import '../../domain/entities/study_history_entry.dart';
 import '../../domain/entities/study_stats.dart';
 import '../../domain/entities/user_profile.dart';
 import '../../domain/entities/word_enums.dart';
@@ -26,17 +28,23 @@ class OpporController extends ChangeNotifier {
     FilterOppositePairs filterUseCase = const FilterOppositePairs(),
     GenerateQuiz generateQuizUseCase = const GenerateQuiz(),
     SmartSearchPairs smartSearchUseCase = const SmartSearchPairs(),
+    SpeechService? speechService,
   })  : _repository = repository,
         _filterUseCase = filterUseCase,
         _generateQuizUseCase = generateQuizUseCase,
         _smartSearchUseCase = smartSearchUseCase,
+        _speechService = speechService ?? FlutterTtsSpeechService(),
         _allPairs = repository.getAllPairs();
 
   final OppositeRepository _repository;
   final FilterOppositePairs _filterUseCase;
   final GenerateQuiz _generateQuizUseCase;
   final SmartSearchPairs _smartSearchUseCase;
+  final SpeechService _speechService;
   final List<OppositePair> _allPairs;
+
+  SpeechAccent _speechAccent = SpeechAccent.us;
+  String? _currentlySpeakingText;
 
   bool _isInitialized = false;
   bool _onboardingCompleted = false;
@@ -49,6 +57,7 @@ class OpporController extends ChangeNotifier {
   Set<String> _savedIds = <String>{};
   Set<String> _masteredIds = <String>{};
   List<QuizResult> _quizHistory = <QuizResult>[];
+  List<StudyHistoryEntry> _studyHistory = <StudyHistoryEntry>[];
   int _dailyGoal = AppConstants.defaultDailyGoal;
   int _reviewedToday = 0;
   String _lastStudyDate = '';
@@ -68,12 +77,17 @@ class OpporController extends ChangeNotifier {
   DifficultyLevel? _flashcardDifficulty;
   int _flashcardSessionToken = 0;
 
-  // Quiz preset preferences (passed when launching a level quiz from Home)
+  // Quiz preset preferences (passed when launching a level/timed quiz from Home)
   DifficultyLevel? _quizPresetDifficulty;
+  QuizMode? _quizPresetMode;
+  bool _quizPresetTimed = false;
+  bool _quizPresetSavedOnly = false;
   int _quizSessionToken = 0;
 
   // Getters
   bool get isInitialized => _isInitialized;
+  SpeechAccent get speechAccent => _speechAccent;
+  String? get currentlySpeakingText => _currentlySpeakingText;
   bool get onboardingCompleted => _onboardingCompleted;
   UserProfile? get currentUser => _currentUser;
   bool get isAuthenticated => _currentUser != null;
@@ -85,6 +99,8 @@ class OpporController extends ChangeNotifier {
   Set<String> get masteredIds => Set<String>.unmodifiable(_masteredIds);
   List<QuizResult> get quizHistory =>
       List<QuizResult>.unmodifiable(_quizHistory);
+  List<StudyHistoryEntry> get studyHistory =>
+      List<StudyHistoryEntry>.unmodifiable(_studyHistory);
 
   int get dailyGoal => _dailyGoal;
   int get reviewedToday => _reviewedToday;
@@ -103,6 +119,9 @@ class OpporController extends ChangeNotifier {
   int get flashcardSessionToken => _flashcardSessionToken;
 
   DifficultyLevel? get quizPresetDifficulty => _quizPresetDifficulty;
+  QuizMode? get quizPresetMode => _quizPresetMode;
+  bool get quizPresetTimed => _quizPresetTimed;
+  bool get quizPresetSavedOnly => _quizPresetSavedOnly;
   int get quizSessionToken => _quizSessionToken;
 
   bool get hasActiveExploreFilters =>
@@ -196,6 +215,7 @@ class OpporController extends ChangeNotifier {
     final currentUser = await _repository.loadCurrentUser();
     final accounts = await _repository.loadRegisteredAccounts();
     final recents = await _repository.loadRecentSearches();
+    final studyHistory = await _repository.loadStudyHistory();
 
     final todayKey = formatDateKey(DateTime.now());
     final yesterdayKey =
@@ -225,8 +245,55 @@ class OpporController extends ChangeNotifier {
     _currentUser = currentUser;
     _registeredAccounts = accounts;
     _recentSearches = recents;
+    _studyHistory = studyHistory;
     _isInitialized = true;
     notifyListeners();
+  }
+
+  // ── Text-to-Speech Pronunciation ─────────────────────────────────────────
+
+  void setSpeechAccent(SpeechAccent accent) {
+    if (_speechAccent == accent) return;
+    _speechAccent = accent;
+    notifyListeners();
+  }
+
+  /// Speaks [text] aloud using the selected accent and optional slow rate.
+  /// Returns `true` if device TTS accepted the utterance, `false` otherwise.
+  Future<bool> speakText(String text, {bool slow = false}) async {
+    _currentlySpeakingText = text;
+    notifyListeners();
+    final ok = await _speechService.speak(
+      text,
+      accent: _speechAccent,
+      slow: slow,
+    );
+    Future<void>.delayed(const Duration(milliseconds: 1100), () {
+      if (_currentlySpeakingText == text) {
+        _currentlySpeakingText = null;
+        notifyListeners();
+      }
+    });
+    return ok;
+  }
+
+  Future<bool> speakPair(OppositePair pair, {bool slow = false}) {
+    return speakText(
+      '${pair.word}. Opposite: ${pair.opposite}',
+      slow: slow,
+    );
+  }
+
+  Future<void> stopSpeaking() async {
+    _currentlySpeakingText = null;
+    notifyListeners();
+    await _speechService.stop();
+  }
+
+  @override
+  void dispose() {
+    _speechService.dispose();
+    super.dispose();
   }
 
   // ── Authentication (offline-first local demo accounts) ───────────────────
@@ -440,6 +507,24 @@ class OpporController extends ChangeNotifier {
 
   void openQuizWithDifficulty(DifficultyLevel? difficulty) {
     _quizPresetDifficulty = difficulty;
+    _quizPresetMode = null;
+    _quizPresetTimed = false;
+    _quizPresetSavedOnly = false;
+    _quizSessionToken++;
+    _selectedTabIndex = 3;
+    notifyListeners();
+  }
+
+  void openQuizPreset({
+    QuizMode? mode,
+    DifficultyLevel? difficulty,
+    bool timed = false,
+    bool savedOnly = false,
+  }) {
+    _quizPresetMode = mode;
+    _quizPresetDifficulty = difficulty;
+    _quizPresetTimed = timed;
+    _quizPresetSavedOnly = savedOnly;
     _quizSessionToken++;
     _selectedTabIndex = 3;
     notifyListeners();
@@ -507,6 +592,25 @@ class OpporController extends ChangeNotifier {
     } else {
       _savedIds.add(pairId);
     }
+    notifyListeners();
+    unawaited(_repository.saveSavedIds(_savedIds));
+  }
+
+  void saveMultiple(Iterable<String> pairIds) {
+    var changed = false;
+    for (final id in pairIds) {
+      if (_savedIds.add(id)) {
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    notifyListeners();
+    unawaited(_repository.saveSavedIds(_savedIds));
+  }
+
+  void clearAllSaved() {
+    if (_savedIds.isEmpty) return;
+    _savedIds.clear();
     notifyListeners();
     unawaited(_repository.saveSavedIds(_savedIds));
   }
@@ -589,12 +693,13 @@ class OpporController extends ChangeNotifier {
     WordCategory? category,
     DifficultyLevel? difficulty,
     bool savedOnly = false,
+    Set<String>? onlyIds,
   }) {
     final pool = _filterUseCase(
       pairs: _allPairs,
       category: category,
       difficulty: difficulty,
-      onlyIds: savedOnly ? _savedIds : null,
+      onlyIds: onlyIds ?? (savedOnly ? _savedIds : null),
       sortOrder: PairSortOrder.alphabetical,
     );
 
@@ -611,11 +716,81 @@ class OpporController extends ChangeNotifier {
         .take(AppConstants.maxQuizHistoryItems)
         .toList();
 
-    // Automatically mark pairs answered correctly when not previously mastered?
+    // Record each answered pair into learning history without spamming saves.
+    if (result.answers.isNotEmpty) {
+      recordWordsStudied(
+        result.answers.map((a) => a.pairId),
+        source: StudySource.quiz,
+      );
+    }
+
     // Keep mastery intentional, but record study progress equal to questions answered.
     recordStudyActivity(count: result.correctCount.clamp(1, 10));
     notifyListeners();
     unawaited(_repository.saveQuizHistory(_quizHistory));
+  }
+
+  // ── Learning history (studied words) ─────────────────────────────────────
+
+  void recordWordStudied(
+    String pairId, {
+    required StudySource source,
+  }) {
+    recordWordsStudied(<String>[pairId], source: source);
+  }
+
+  void recordWordsStudied(
+    Iterable<String> pairIds, {
+    required StudySource source,
+  }) {
+    final now = DateTime.now();
+    final updated = List<StudyHistoryEntry>.of(_studyHistory);
+    var changed = false;
+
+    for (final id in pairIds) {
+      if (findById(id) == null) continue;
+      final existingIdx = updated.indexWhere((e) => e.pairId == id);
+      if (existingIdx >= 0) {
+        final existing = updated.removeAt(existingIdx);
+        updated.insert(
+          0,
+          existing.copyWith(
+            lastStudiedAt: now,
+            lastSource: source,
+            timesStudied: existing.timesStudied + 1,
+          ),
+        );
+      } else {
+        updated.insert(
+          0,
+          StudyHistoryEntry(
+            pairId: id,
+            lastStudiedAt: now,
+            lastSource: source,
+            timesStudied: 1,
+          ),
+        );
+      }
+      changed = true;
+    }
+
+    if (!changed) return;
+    _studyHistory = updated.take(AppConstants.maxStudyHistoryItems).toList();
+    notifyListeners();
+    unawaited(_repository.saveStudyHistory(_studyHistory));
+  }
+
+  void clearLearningHistory() {
+    if (_studyHistory.isEmpty && _quizHistory.isEmpty) return;
+    _studyHistory = <StudyHistoryEntry>[];
+    _quizHistory = <QuizResult>[];
+    notifyListeners();
+    unawaited(
+      Future.wait(<Future<void>>[
+        _repository.saveStudyHistory(_studyHistory),
+        _repository.saveQuizHistory(_quizHistory),
+      ]),
+    );
   }
 
   // ── Daily streak & settings ──────────────────────────────────────────────
@@ -673,6 +848,7 @@ class OpporController extends ChangeNotifier {
     _savedIds = <String>{};
     _masteredIds = <String>{};
     _quizHistory = <QuizResult>[];
+    _studyHistory = <StudyHistoryEntry>[];
     _reviewedToday = 0;
     _lastStudyDate = '';
     _streakDays = 0;

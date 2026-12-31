@@ -50,4 +50,6 @@ abstract final class AppConstants {
   static const String keyRegisteredAccounts = 'oppor_registered_accounts_v1';
   static const String keyRecentSearches = 'oppor_recent_searches_v1';
   static const int maxRecentSearches = 8;
+  static const String keyStudyHistory = 'oppor_study_history_v1';
+  static const int maxStudyHistoryItems = 50;
 }

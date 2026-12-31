@@ -6,6 +6,7 @@ import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/text_highlight.dart';
 import '../../domain/entities/opposite_pair.dart';
+import '../../domain/entities/study_history_entry.dart';
 import '../../domain/entities/word_enums.dart';
 import '../controllers/oppor_controller.dart';
 import '../widgets/adaptive_scaffold.dart';
@@ -198,6 +199,10 @@ class _FillBlanksScreenState extends State<FillBlanksScreen> {
 
     final prompt = _prompts[_currentIndex];
     final correct = trimmed.toLowerCase() == prompt.answer.toLowerCase();
+    widget.controller.recordWordStudied(
+      prompt.pair.id,
+      source: StudySource.fillBlanks,
+    );
 
     FocusScope.of(context).unfocus();
     setState(() {

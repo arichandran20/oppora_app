@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../domain/entities/quiz_result.dart';
+import '../../domain/entities/study_history_entry.dart';
 import '../../domain/entities/user_profile.dart';
 
 /// Offline key-value storage wrapper around [SharedPreferences].
@@ -154,11 +155,36 @@ class PreferencesLocalStorage {
     );
   }
 
+  Future<List<StudyHistoryEntry>> loadStudyHistory() async {
+    final rawList = _prefs.getStringList(AppConstants.keyStudyHistory);
+    if (rawList == null) return <StudyHistoryEntry>[];
+
+    final entries = <StudyHistoryEntry>[];
+    for (final raw in rawList) {
+      try {
+        final decoded = jsonDecode(raw) as Map<String, dynamic>;
+        entries.add(StudyHistoryEntry.fromJson(decoded));
+      } catch (_) {
+        // Ignore malformed legacy entries gracefully.
+      }
+    }
+    return entries;
+  }
+
+  Future<void> saveStudyHistory(List<StudyHistoryEntry> entries) async {
+    final encoded = entries
+        .take(AppConstants.maxStudyHistoryItems)
+        .map((entry) => jsonEncode(entry.toJson()))
+        .toList();
+    await _prefs.setStringList(AppConstants.keyStudyHistory, encoded);
+  }
+
   Future<void> clearAllProgress() async {
     await Future.wait(<Future<bool>>[
       _prefs.remove(AppConstants.keySavedIds),
       _prefs.remove(AppConstants.keyMasteredIds),
       _prefs.remove(AppConstants.keyQuizHistory),
+      _prefs.remove(AppConstants.keyStudyHistory),
       _prefs.remove(AppConstants.keyReviewedToday),
       _prefs.remove(AppConstants.keyLastStudyDate),
       _prefs.remove(AppConstants.keyStreakDays),

@@ -1,5 +1,6 @@
 import '../entities/opposite_pair.dart';
 import '../entities/quiz_result.dart';
+import '../entities/study_history_entry.dart';
 import '../entities/user_profile.dart';
 
 abstract interface class OppositeRepository {
@@ -38,6 +39,9 @@ abstract interface class OppositeRepository {
 
   Future<List<String>> loadRecentSearches();
   Future<void> saveRecentSearches(List<String> queries);
+
+  Future<List<StudyHistoryEntry>> loadStudyHistory();
+  Future<void> saveStudyHistory(List<StudyHistoryEntry> entries);
 
   Future<void> clearAllProgress();
 }

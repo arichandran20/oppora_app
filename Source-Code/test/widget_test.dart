@@ -1,11 +1,40 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:oppor/app.dart';
+import 'package:oppor/core/services/speech_service.dart';
 import 'package:oppor/data/datasources/opposite_words_local_data.dart';
 import 'package:oppor/domain/entities/opposite_pair.dart';
 import 'package:oppor/domain/entities/quiz_result.dart';
+import 'package:oppor/domain/entities/study_history_entry.dart';
 import 'package:oppor/domain/entities/user_profile.dart';
+import 'package:oppor/domain/entities/word_enums.dart';
 import 'package:oppor/domain/repositories/opposite_repository.dart';
 import 'package:oppor/presentation/controllers/oppor_controller.dart';
+import 'package:oppor/presentation/screens/saved_screen.dart';
+
+class _FakeSpeechService implements SpeechService {
+  final List<String> spoken = <String>[];
+  SpeechAccent? lastAccent;
+  bool lastSlow = false;
+
+  @override
+  Future<bool> speak(
+    String text, {
+    SpeechAccent accent = SpeechAccent.us,
+    bool slow = false,
+  }) async {
+    spoken.add(text);
+    lastAccent = accent;
+    lastSlow = slow;
+    return true;
+  }
+
+  @override
+  Future<void> stop() async {}
+
+  @override
+  void dispose() {}
+}
 
 class _InMemoryOppositeRepository implements OppositeRepository {
   Set<String> _saved = <String>{};
@@ -20,6 +49,7 @@ class _InMemoryOppositeRepository implements OppositeRepository {
   UserProfile? _currentUser;
   List<Map<String, String>> _registeredAccounts = <Map<String, String>>[];
   List<String> _recentSearches = <String>[];
+  List<StudyHistoryEntry> _studyHistory = <StudyHistoryEntry>[];
 
   @override
   List<OppositePair> getAllPairs() => kOppositePairsDataset;
@@ -120,6 +150,15 @@ class _InMemoryOppositeRepository implements OppositeRepository {
   @override
   Future<void> saveRecentSearches(List<String> queries) async {
     _recentSearches = List<String>.of(queries);
+  }
+
+  @override
+  Future<List<StudyHistoryEntry>> loadStudyHistory() async =>
+      List<StudyHistoryEntry>.of(_studyHistory);
+
+  @override
+  Future<void> saveStudyHistory(List<StudyHistoryEntry> entries) async {
+    _studyHistory = List<StudyHistoryEntry>.of(entries);
   }
 
   @override
@@ -398,7 +437,8 @@ void main() {
     await tester.tap(find.text('Hot'));
     await tester.pumpAndSettle();
 
-    expect(find.text('PRONUNCIATION GUIDE (IPA)'), findsOneWidget);
+    expect(find.text('PRONUNCIATION & AUDIO (TTS)'), findsOneWidget);
+    expect(find.text('Hear Pair'), findsOneWidget);
     expect(find.text('SELECTED WORD'), findsOneWidget);
     expect(find.text('OPPOSITE WORD'), findsOneWidget);
     expect(find.text('MEANING'), findsNWidgets(2));
@@ -535,5 +575,419 @@ void main() {
     await tester.tap(find.text('Type Answer'));
     await tester.pumpAndSettle();
     expect(find.text('Check Answer'), findsOneWidget);
+  });
+
+  testWidgets('Word Scramble launches and supports revealing the opposite word',
+      (tester) async {
+    final controller =
+        OpporController(repository: _InMemoryOppositeRepository());
+    await controller.initialize();
+    controller.setTab(3);
+
+    await tester.pumpWidget(
+      OpporApp(
+        controller: controller,
+        showSplash: false,
+        showOnboarding: false,
+        showAuth: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Word Scramble Game'), findsOneWidget);
+    await tester.tap(find.text('Word Scramble Game'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Scramble 1 of 8'), findsOneWidget);
+    expect(find.text('Shuffle'), findsOneWidget);
+    expect(find.text('Hint'), findsOneWidget);
+    expect(find.text('Reveal word'), findsOneWidget);
+
+    await tester.tap(find.text('Reveal word'));
+    await tester.pumpAndSettle();
+    expect(find.text('Next Word'), findsOneWidget);
+  });
+
+  testWidgets('True or False quiz renders bold TRUE/FALSE choices and feedback',
+      (tester) async {
+    final controller =
+        OpporController(repository: _InMemoryOppositeRepository());
+    await controller.initialize();
+    controller.setTab(3);
+
+    await tester.pumpWidget(
+      OpporApp(
+        controller: controller,
+        showSplash: false,
+        showOnboarding: false,
+        showAuth: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('True or False'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Start Quiz'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('TRUE'), findsOneWidget);
+    expect(find.text('FALSE'), findsOneWidget);
+    expect(find.text('They are opposites'), findsOneWidget);
+    expect(find.text('Not opposites'), findsOneWidget);
+
+    await tester.tap(find.text('TRUE'));
+    await tester.pumpAndSettle();
+    expect(find.text('Next Question'), findsOneWidget);
+  });
+
+  testWidgets('Timed Quiz shows countdown timer and tracks score points',
+      (tester) async {
+    final controller =
+        OpporController(repository: _InMemoryOppositeRepository());
+    await controller.initialize();
+    controller.setTab(3);
+
+    await tester.pumpWidget(
+      OpporApp(
+        controller: controller,
+        showSplash: false,
+        showOnboarding: false,
+        showAuth: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Timed Quiz Challenge'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('10s Fast'), findsOneWidget);
+    expect(find.text('15s Normal'), findsOneWidget);
+    expect(find.text('20s Relaxed'), findsOneWidget);
+    expect(find.text('Start Timed Quiz'), findsOneWidget);
+
+    await tester.tap(find.text('Start Timed Quiz'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('15s'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('13s'), findsOneWidget);
+  });
+
+  testWidgets('Detailed Result screen shows scores, filters, and mistakes',
+      (tester) async {
+    final controller =
+        OpporController(repository: _InMemoryOppositeRepository());
+    await controller.initialize();
+    controller.setTab(3);
+
+    await tester.pumpWidget(
+      OpporApp(
+        controller: controller,
+        showSplash: false,
+        showOnboarding: false,
+        showAuth: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Run a short 5-question quiz
+    await tester.tap(find.text('5 Qs'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start Quiz'));
+    await tester.pumpAndSettle();
+
+    for (var i = 0; i < 5; i++) {
+      await tester.tap(find.text('A'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.text(i == 4 ? 'See Results' : 'Next Question'),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    expect(find.text('Performance Breakdown'), findsOneWidget);
+    expect(find.text('Detailed Review'), findsOneWidget);
+    expect(find.textContaining('All (5)'), findsOneWidget);
+    expect(find.textContaining('Correct ('), findsOneWidget);
+    expect(find.textContaining('Mistakes ('), findsOneWidget);
+  });
+
+  testWidgets('Saved favourites support search, Undo removal, and Quiz Saved',
+      (tester) async {
+    final controller =
+        OpporController(repository: _InMemoryOppositeRepository());
+    await controller.initialize();
+    controller.saveMultiple(const <String>['ev_01', 'em_01']);
+    controller.setTab(4);
+
+    await tester.pumpWidget(
+      OpporApp(
+        controller: controller,
+        showSplash: false,
+        showOnboarding: false,
+        showAuth: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Saved (2)'), findsOneWidget);
+    expect(find.text('Study Saved'), findsOneWidget);
+    expect(find.text('Quiz Saved'), findsOneWidget);
+
+    // Search inside favourites (scoped to SavedScreen since IndexedStack keeps other tabs mounted)
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(SavedScreen),
+        matching: find.byType(TextField),
+      ),
+      'happy',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Happy'), findsOneWidget);
+    expect(find.text('Hot'), findsNothing);
+
+    // Remove favourite and restore via Undo snackbar
+    await tester.tap(
+      find.descendant(
+        of: find.byType(SavedScreen),
+        matching: find.byTooltip('Remove bookmark'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(controller.isSaved('em_01'), isFalse);
+    expect(find.text('Undo'), findsOneWidget);
+
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(controller.isSaved('em_01'), isTrue);
+  });
+
+  testWidgets('Learning History tracks studied words and completed quizzes',
+      (tester) async {
+    final controller =
+        OpporController(repository: _InMemoryOppositeRepository());
+    await controller.initialize();
+
+    controller.recordWordStudied('ev_01', source: StudySource.flashcards);
+    controller.recordWordStudied('ev_01', source: StudySource.detail);
+    controller.recordQuizResult(
+      QuizResult(
+        id: 'qr_1',
+        completedAt: DateTime.now(),
+        mode: QuizMode.wordToOpposite,
+        correctCount: 8,
+        totalCount: 10,
+        categoryFilter: 'Daily Life',
+        isTimed: true,
+        scorePoints: 1080,
+        secondsPerQuestion: 15,
+        answers: const <QuizAnswerRecord>[],
+      ),
+    );
+    controller.setTab(4);
+
+    await tester.pumpWidget(
+      OpporApp(
+        controller: controller,
+        showSplash: false,
+        showOnboarding: false,
+        showAuth: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('History (2)'), findsOneWidget);
+    await tester.tap(find.text('History (2)'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Learning Timeline'), findsOneWidget);
+    expect(find.text('All (2)'), findsOneWidget);
+    expect(find.text('Words (1)'), findsOneWidget);
+    expect(find.text('Quizzes (1)'), findsOneWidget);
+    expect(find.text('2x'), findsOneWidget);
+    expect(find.text('1080 pts'), findsOneWidget);
+
+    await tester.tap(find.text('Words (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hot'), findsOneWidget);
+    expect(find.text('1080 pts'), findsNothing);
+  });
+
+  testWidgets('TTS pronunciation buttons speak words, slow mode, and examples',
+      (tester) async {
+    final speech = _FakeSpeechService();
+    final controller = OpporController(
+      repository: _InMemoryOppositeRepository(),
+      speechService: speech,
+    );
+    await controller.initialize();
+    controller.toggleSaved('ev_01');
+    controller.setTab(4);
+
+    await tester.pumpWidget(
+      OpporApp(
+        controller: controller,
+        showSplash: false,
+        showOnboarding: false,
+        showAuth: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Hot'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Hear Pair'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(speech.spoken.last, 'Hot. Opposite: Cold');
+
+    await tester.tap(find.text('Slow "Cold"'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(speech.spoken.last, 'Cold');
+    expect(speech.lastSlow, isTrue);
+
+    // Flush delayed timers inside speakText/snackbar cleanly.
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('Saved favourites support search, Undo removal, and Quiz Saved',
+      (tester) async {
+    final controller =
+        OpporController(repository: _InMemoryOppositeRepository());
+    await controller.initialize();
+    controller.saveMultiple(const <String>['ev_01', 'em_01']);
+    controller.setTab(4);
+
+    await tester.pumpWidget(
+      OpporApp(
+        controller: controller,
+        showSplash: false,
+        showOnboarding: false,
+        showAuth: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Saved (2)'), findsOneWidget);
+    expect(find.text('Study Saved'), findsOneWidget);
+    expect(find.text('Quiz Saved'), findsOneWidget);
+
+    // Search inside favourites (scoped to SavedScreen since IndexedStack keeps other tabs mounted)
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(SavedScreen),
+        matching: find.byType(TextField),
+      ),
+      'happy',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Happy'), findsOneWidget);
+    expect(find.text('Hot'), findsNothing);
+
+    // Remove favourite and restore via Undo snackbar
+    await tester.tap(
+      find.descendant(
+        of: find.byType(SavedScreen),
+        matching: find.byTooltip('Remove bookmark'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(controller.isSaved('em_01'), isFalse);
+    expect(find.text('Undo'), findsOneWidget);
+
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(controller.isSaved('em_01'), isTrue);
+  });
+
+  testWidgets('Learning History tracks studied words and completed quizzes',
+      (tester) async {
+    final controller =
+        OpporController(repository: _InMemoryOppositeRepository());
+    await controller.initialize();
+
+    controller.recordWordStudied('ev_01', source: StudySource.flashcards);
+    controller.recordWordStudied('ev_01', source: StudySource.detail);
+    controller.recordQuizResult(
+      QuizResult(
+        id: 'qr_1',
+        completedAt: DateTime.now(),
+        mode: QuizMode.wordToOpposite,
+        correctCount: 8,
+        totalCount: 10,
+        categoryFilter: 'Daily Life',
+        isTimed: true,
+        scorePoints: 1080,
+        secondsPerQuestion: 15,
+        answers: const <QuizAnswerRecord>[],
+      ),
+    );
+    controller.setTab(4);
+
+    await tester.pumpWidget(
+      OpporApp(
+        controller: controller,
+        showSplash: false,
+        showOnboarding: false,
+        showAuth: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('History (2)'), findsOneWidget);
+    await tester.tap(find.text('History (2)'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Learning Timeline'), findsOneWidget);
+    expect(find.text('All (2)'), findsOneWidget);
+    expect(find.text('Words (1)'), findsOneWidget);
+    expect(find.text('Quizzes (1)'), findsOneWidget);
+    expect(find.text('2x'), findsOneWidget);
+    expect(find.text('1080 pts'), findsOneWidget);
+
+    await tester.tap(find.text('Words (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hot'), findsOneWidget);
+    expect(find.text('1080 pts'), findsNothing);
+  });
+
+  testWidgets('TTS pronunciation buttons speak words, slow mode, and examples',
+      (tester) async {
+    final speech = _FakeSpeechService();
+    final controller = OpporController(
+      repository: _InMemoryOppositeRepository(),
+      speechService: speech,
+    );
+    await controller.initialize();
+    controller.toggleSaved('ev_01');
+    controller.setTab(4);
+
+    await tester.pumpWidget(
+      OpporApp(
+        controller: controller,
+        showSplash: false,
+        showOnboarding: false,
+        showAuth: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Hot'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Hear Pair'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(speech.spoken.last, 'Hot. Opposite: Cold');
+
+    await tester.tap(find.text('Slow "Cold"'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(speech.spoken.last, 'Cold');
+    expect(speech.lastSlow, isTrue);
+
+    // Flush delayed timers inside speakText/snackbar cleanly.
+    await tester.pump(const Duration(seconds: 2));
   });
 }

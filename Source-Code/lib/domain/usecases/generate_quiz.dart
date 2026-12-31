@@ -132,18 +132,34 @@ class GenerateQuiz {
     Random rng,
   ) {
     final showRealOpposite = rng.nextBool();
-    final candidate = showRealOpposite
-        ? pair.opposite
-        : _pickDistractors(
-            target: pair,
-            correctWord: pair.opposite,
-            allPairs: allPairs,
-            count: 1,
-            rng: rng,
-          ).first;
+    String candidate;
+    var usedSynonymTrap = false;
+
+    if (showRealOpposite) {
+      candidate = pair.opposite;
+    } else if (pair.wordSynonyms.isNotEmpty && rng.nextInt(3) == 0) {
+      // Pedagogical synonym trap: tests whether learners confuse similar vs opposite!
+      candidate = pair.wordSynonyms[rng.nextInt(pair.wordSynonyms.length)];
+      candidate = candidate[0].toUpperCase() + candidate.substring(1);
+      usedSynonymTrap = true;
+    } else {
+      candidate = _pickDistractors(
+        target: pair,
+        correctWord: pair.opposite,
+        allPairs: allPairs,
+        count: 1,
+        rng: rng,
+      ).first;
+    }
 
     final options = <String>['True', 'False'];
     final correctIndex = showRealOpposite ? 0 : 1;
+
+    final explanation = showRealOpposite
+        ? 'True! "${pair.word}" and "${pair.opposite}" are opposites. Example: ${pair.oppositeExample}'
+        : usedSynonymTrap
+            ? 'False — "$candidate" is a synonym (similar meaning) of "${pair.word}", not its opposite! The opposite is "${pair.opposite}".'
+            : 'False — "$candidate" is not the opposite of "${pair.word}". The correct opposite is "${pair.opposite}".';
 
     return QuizQuestion(
       id: 'q_${index}_${pair.id}_tf',
@@ -151,13 +167,11 @@ class GenerateQuiz {
       kind: QuestionKind.trueFalse,
       promptLabel: 'Are these two words opposites?',
       promptText: '${pair.word}  ↔  $candidate',
-      helperHint: '${pair.word}: ${pair.wordDefinition}',
+      helperHint: '${pair.word} ${pair.wordPhonetic}: ${pair.wordDefinition}',
       options: options,
       correctIndex: correctIndex,
       candidateOpposite: candidate,
-      explanation: showRealOpposite
-          ? 'Yes! "${pair.word}" and "${pair.opposite}" are opposites.'
-          : 'No — "$candidate" is not the opposite of "${pair.word}". The opposite is "${pair.opposite}".',
+      explanation: explanation,
     );
   }
 
