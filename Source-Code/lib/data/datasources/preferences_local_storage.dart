@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../domain/entities/quiz_result.dart';
+import '../../domain/entities/user_profile.dart';
 
 /// Offline key-value storage wrapper around [SharedPreferences].
 class PreferencesLocalStorage {
@@ -93,6 +94,64 @@ class PreferencesLocalStorage {
 
   Future<void> saveOnboardingCompleted(bool completed) async {
     await _prefs.setBool(AppConstants.keyOnboardingCompleted, completed);
+  }
+
+  Future<UserProfile?> loadCurrentUser() async {
+    final raw = _prefs.getString(AppConstants.keyCurrentUser);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      return UserProfile.fromJson(decoded);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveCurrentUser(UserProfile? user) async {
+    if (user == null) {
+      await _prefs.remove(AppConstants.keyCurrentUser);
+      return;
+    }
+    await _prefs.setString(
+      AppConstants.keyCurrentUser,
+      jsonEncode(user.toJson()),
+    );
+  }
+
+  Future<List<Map<String, String>>> loadRegisteredAccounts() async {
+    final rawList = _prefs.getStringList(AppConstants.keyRegisteredAccounts);
+    if (rawList == null) return <Map<String, String>>[];
+
+    final accounts = <Map<String, String>>[];
+    for (final raw in rawList) {
+      try {
+        final decoded = jsonDecode(raw) as Map<String, dynamic>;
+        accounts.add(
+          decoded.map((k, v) => MapEntry<String, String>(k, v.toString())),
+        );
+      } catch (_) {
+        // Ignore malformed local account entries gracefully.
+      }
+    }
+    return accounts;
+  }
+
+  Future<void> saveRegisteredAccounts(
+    List<Map<String, String>> accounts,
+  ) async {
+    final encoded = accounts.map((a) => jsonEncode(a)).toList();
+    await _prefs.setStringList(AppConstants.keyRegisteredAccounts, encoded);
+  }
+
+  Future<List<String>> loadRecentSearches() async {
+    return _prefs.getStringList(AppConstants.keyRecentSearches) ?? <String>[];
+  }
+
+  Future<void> saveRecentSearches(List<String> queries) async {
+    await _prefs.setStringList(
+      AppConstants.keyRecentSearches,
+      queries.take(AppConstants.maxRecentSearches).toList(),
+    );
   }
 
   Future<void> clearAllProgress() async {

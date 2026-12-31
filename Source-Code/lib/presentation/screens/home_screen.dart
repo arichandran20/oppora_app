@@ -6,6 +6,7 @@ import '../../core/utils/text_highlight.dart';
 import '../../domain/entities/opposite_pair.dart';
 import '../../domain/entities/study_stats.dart';
 import '../../domain/entities/word_enums.dart';
+import '../../domain/usecases/smart_search_pairs.dart';
 import '../controllers/oppor_controller.dart';
 import '../widgets/adaptive_scaffold.dart';
 import '../widgets/category_visuals.dart';
@@ -14,19 +15,65 @@ import '../widgets/metric_tile.dart';
 import '../widgets/progress_ring.dart';
 import '../widgets/section_header.dart';
 import '../widgets/word_comparison_banner.dart';
+import 'splash_screen.dart';
 import 'word_detail_screen.dart';
 
-class HomeScreen extends StatelessWidget {
+/// Professional learning dashboard bringing together global search, daily word
+/// spotlight, category mastery, overall progress, and quick study actions.
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.controller});
 
   final OpporController controller;
 
   @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  final TextEditingController _quickSearchController = TextEditingController();
+
+  static const List<String> _trendingQueries = <String>[
+    'Brave',
+    'Ancient',
+    'Calm',
+    'Abundant',
+    'Zenith',
+  ];
+
+  @override
+  void dispose() {
+    _quickSearchController.dispose();
+    super.dispose();
+  }
+
+  void _submitSearch(String raw) {
+    final query = raw.trim();
+    if (query.isEmpty) {
+      widget.controller.setTab(1);
+      return;
+    }
+    _quickSearchController.clear();
+    FocusScope.of(context).unfocus();
+    widget.controller.openExploreWithQuery(query);
+  }
+
+  String _timeGreeting() {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final controller = widget.controller;
     final stats = controller.stats;
     final wordOfDay = controller.wordOfTheDay;
     final oppor = context.opporColors;
     final brightness = Theme.of(context).brightness;
+    final user = controller.currentUser;
+    final displayName =
+        user != null && !user.isGuest ? user.firstName : 'Learner';
 
     return SafeArea(
       child: ResponsiveContent(
@@ -38,25 +85,21 @@ class HomeScreen extends StatelessWidget {
             AppConstants.space2xl,
           ),
           children: [
-            // Top bar with brand & theme toggle
+            // ── 1. Personalized Header ───────────────────────────────────
             Row(
               children: [
                 Container(
-                  width: 42,
-                  height: 42,
+                  width: 44,
+                  height: 44,
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
-                      colors: [oppor.heroStart, oppor.heroEnd],
+                      colors: <Color>[oppor.heroStart, oppor.heroEnd],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
-                    borderRadius: BorderRadius.circular(13),
+                    borderRadius: BorderRadius.circular(14),
                   ),
-                  child: const Icon(
-                    Icons.compare_arrows_rounded,
-                    color: Colors.white,
-                    size: 24,
-                  ),
+                  child: const OpporaLogoMark(size: 44),
                 ),
                 const SizedBox(width: AppConstants.spaceSm),
                 Expanded(
@@ -64,14 +107,17 @@ class HomeScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        AppConstants.appName,
-                        style: context.textTheme.headlineSmall?.copyWith(
+                        '${_timeGreeting()}, $displayName',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.w900,
-                          letterSpacing: 0.6,
                         ),
                       ),
                       Text(
-                        '${AppConstants.domainName}  •  English Opposites',
+                        '${AppConstants.appName}  •  ${AppConstants.domainName} Learning Studio',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: context.textTheme.labelMedium?.copyWith(
                           color: context.colors.onSurfaceVariant,
                         ),
@@ -79,26 +125,60 @@ class HomeScreen extends StatelessWidget {
                     ],
                   ),
                 ),
-                IconButton.filledTonal(
+                IconButton.outlined(
                   tooltip: _themeTooltip(controller.themeMode),
                   onPressed: controller.cycleThemeMode,
-                  icon: Icon(_themeIcon(controller.themeMode)),
+                  icon: Icon(_themeIcon(controller.themeMode), size: 20),
                 ),
+                if (user != null) ...[
+                  const SizedBox(width: 6),
+                  InkWell(
+                    onTap: controller.openSavedTab,
+                    borderRadius:
+                        BorderRadius.circular(AppConstants.radiusPill),
+                    child: Tooltip(
+                      message: 'Open profile & library',
+                      child: CircleAvatar(
+                        radius: 20,
+                        backgroundColor: oppor.wordContainer,
+                        foregroundColor: oppor.wordAccent,
+                        child: Text(
+                          user.initials,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
             const SizedBox(height: AppConstants.spaceLg),
 
-            // Hero daily progress card
-            _DailyHeroCard(
+            // ── 2. Prominent Global Smart Search Bar ─────────────────────
+            _DashboardSearchBar(
+              controller: _quickSearchController,
+              appController: controller,
+              trendingQueries: _trendingQueries,
+              totalPairs: stats.totalPairs,
+              onSubmit: _submitSearch,
+              onPickTrending: _submitSearch,
+            ),
+            const SizedBox(height: AppConstants.spaceLg),
+
+            // ── 3. Progress Hero Card ────────────────────────────────────
+            _ProgressHeroCard(
               stats: stats,
               onStartFlashcards: () => controller.openFlashcards(
                 filter: FlashcardDeckFilter.unmastered,
               ),
               onStartQuiz: controller.openQuizTab,
             ),
-            const SizedBox(height: AppConstants.spaceLg),
+            const SizedBox(height: AppConstants.spaceMd),
 
-            // Compact responsive metrics grid
+            // ── 4. KPI Progress Metrics Row ──────────────────────────────
             LayoutBuilder(
               builder: (context, constraints) {
                 final columns = constraints.maxWidth >= 680 ? 4 : 2;
@@ -134,7 +214,7 @@ class HomeScreen extends StatelessWidget {
                     value: stats.quizzesTaken == 0
                         ? '—'
                         : '${(stats.averageAccuracy * 100).round()}%',
-                    label: 'Avg Accuracy',
+                    label: 'Quiz Accuracy',
                     accentColor: oppor.warning,
                     containerColor: oppor.warningContainer,
                     onTap: controller.openQuizTab,
@@ -153,11 +233,11 @@ class HomeScreen extends StatelessWidget {
             ),
             const SizedBox(height: AppConstants.spaceXl),
 
-            // Word of the Day spotlight
+            // ── 5. Daily Word Pair Spotlight ─────────────────────────────
             SectionHeader(
-              title: 'Word Pair of the Day',
-              subtitle: 'Learn one contrast deeply every day',
-              actionLabel: 'Study',
+              title: 'Daily Word Pair',
+              subtitle: 'Deepen one contrast with real usage today',
+              actionLabel: 'Study details',
               onAction: () => showWordDetailScreen(
                 context: context,
                 controller: controller,
@@ -165,10 +245,12 @@ class HomeScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: AppConstants.spaceSm),
-            _WordOfDayCard(
+            _DailyWordSpotlightCard(
               pair: wordOfDay,
               isSaved: controller.isSaved(wordOfDay.id),
+              isMastered: controller.isMastered(wordOfDay.id),
               onToggleSaved: () => controller.toggleSaved(wordOfDay.id),
+              onToggleMastered: () => controller.toggleMastered(wordOfDay.id),
               onOpen: () => showWordDetailScreen(
                 context: context,
                 controller: controller,
@@ -177,70 +259,73 @@ class HomeScreen extends StatelessWidget {
             ),
             const SizedBox(height: AppConstants.spaceXl),
 
-            // Quick Practice actions
+            // ── 6. Quick Actions Grid ────────────────────────────────────
             const SectionHeader(
-              title: 'Practice Modes',
-              subtitle: 'Build confidence with focused activities',
+              title: 'Quick Actions',
+              subtitle: 'Jump straight into focused practice',
             ),
             const SizedBox(height: AppConstants.spaceSm),
             LayoutBuilder(
               builder: (context, constraints) {
-                final cards = <Widget>[
-                  _PracticeActionCard(
+                final columns = constraints.maxWidth >= 780 ? 4 : 2;
+                const spacing = AppConstants.spaceSm;
+                final cardWidth =
+                    (constraints.maxWidth - spacing * (columns - 1)) / columns;
+
+                final actions = <Widget>[
+                  _QuickActionTile(
                     icon: Icons.style_rounded,
                     title: 'Flashcards',
-                    subtitle: 'Flip, recall & mark pairs mastered',
+                    subtitle: '3D flip deck',
                     accentColor: oppor.wordAccent,
                     containerColor: oppor.wordContainer,
                     onTap: () => controller.openFlashcards(),
                   ),
-                  _PracticeActionCard(
+                  _QuickActionTile(
                     icon: Icons.quiz_rounded,
                     title: 'Quick Quiz',
-                    subtitle: 'MCQs, context blanks & true/false',
+                    subtitle: 'Test recall',
                     accentColor: oppor.oppositeAccent,
                     containerColor: oppor.oppositeContainer,
                     onTap: controller.openQuizTab,
                   ),
-                  _PracticeActionCard(
+                  _QuickActionTile(
+                    icon: Icons.bookmark_rounded,
+                    title: 'Saved Deck',
+                    subtitle: '${stats.savedCount} bookmarked',
+                    accentColor: oppor.warning,
+                    containerColor: oppor.warningContainer,
+                    onTap: () => controller.openFlashcards(
+                      filter: FlashcardDeckFilter.saved,
+                    ),
+                  ),
+                  _QuickActionTile(
                     icon: Icons.search_rounded,
-                    title: 'Explore Library',
-                    subtitle: 'Search all ${controller.allPairs.length} opposite pairs',
+                    title: 'Explore All',
+                    subtitle: '${stats.totalPairs} pairs',
                     accentColor: oppor.success,
                     containerColor: oppor.successContainer,
                     onTap: () => controller.setTab(1),
                   ),
                 ];
 
-                if (constraints.maxWidth >= 700) {
-                  return Row(
-                    children: [
-                      for (var i = 0; i < cards.length; i++) ...[
-                        Expanded(child: cards[i]),
-                        if (i < cards.length - 1)
-                          const SizedBox(width: AppConstants.spaceSm),
-                      ],
-                    ],
-                  );
-                }
-                return Column(
+                return Wrap(
+                  spacing: spacing,
+                  runSpacing: spacing,
                   children: [
-                    for (var i = 0; i < cards.length; i++) ...[
-                      cards[i],
-                      if (i < cards.length - 1)
-                        const SizedBox(height: AppConstants.spaceSm),
-                    ],
+                    for (final tile in actions)
+                      SizedBox(width: cardWidth, child: tile),
                   ],
                 );
               },
             ),
             const SizedBox(height: AppConstants.spaceXl),
 
-            // Categories Grid
+            // ── 7. Categories with Mastery Progress ──────────────────────
             SectionHeader(
-              title: 'Browse Categories',
-              subtitle: 'Focused collections by topic',
-              actionLabel: 'See all',
+              title: 'Categories',
+              subtitle: 'Organized collections with mastery tracking',
+              actionLabel: 'Browse all',
               onAction: () => controller.setTab(1),
             ),
             const SizedBox(height: AppConstants.spaceSm),
@@ -262,7 +347,7 @@ class HomeScreen extends StatelessWidget {
                     for (final category in WordCategory.values)
                       SizedBox(
                         width: width,
-                        child: _CategoryProgressCard(
+                        child: _CategoryMasteryCard(
                           category: category,
                           total: controller.countByCategory(category),
                           mastered:
@@ -276,16 +361,68 @@ class HomeScreen extends StatelessWidget {
                 );
               },
             ),
+            const SizedBox(height: AppConstants.spaceXl),
 
-            // Recent quiz activity snippet if available
-            if (controller.quizHistory.isNotEmpty) ...[
-              const SizedBox(height: AppConstants.spaceXl),
-              SectionHeader(
-                title: 'Recent Quiz Activity',
-                actionLabel: 'History',
-                onAction: controller.openSavedTab,
-              ),
-              const SizedBox(height: AppConstants.spaceSm),
+            // ── 8. Recent Activity / Quiz Readiness ──────────────────────
+            SectionHeader(
+              title: 'Recent Activity',
+              actionLabel:
+                  controller.quizHistory.isNotEmpty ? 'See history' : null,
+              onAction: controller.quizHistory.isNotEmpty
+                  ? controller.openSavedTab
+                  : null,
+            ),
+            const SizedBox(height: AppConstants.spaceSm),
+            if (controller.quizHistory.isEmpty)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(AppConstants.spaceLg),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: oppor.oppositeContainer,
+                          borderRadius:
+                              BorderRadius.circular(AppConstants.radiusMd),
+                        ),
+                        child: Icon(
+                          Icons.rocket_launch_rounded,
+                          color: oppor.oppositeAccent,
+                        ),
+                      ),
+                      const SizedBox(width: AppConstants.spaceMd),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Take your first quick quiz',
+                              style: context.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Track accuracy and spot opposite pairs worth revisiting.',
+                              style: context.textTheme.bodySmall?.copyWith(
+                                color: context.colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: AppConstants.spaceSm),
+                      FilledButton.tonal(
+                        onPressed: controller.openQuizTab,
+                        child: const Text('Start'),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else
               Card(
                 child: Column(
                   children: [
@@ -314,19 +451,35 @@ class HomeScreen extends StatelessWidget {
                             ),
                             title: Text(
                               item.mode.label,
-                              style: context.textTheme.titleSmall,
+                              style: context.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                             subtitle: Text(
                               '${item.categoryFilter ?? 'All categories'}  •  ${formatShortDate(item.completedAt)}',
                             ),
-                            trailing: Text(
-                              '${item.correctCount}/${item.totalCount} (${item.percentage}%)',
-                              style: context.textTheme.labelLarge?.copyWith(
-                                color: good ? oppor.success : oppor.warning,
-                                fontWeight: FontWeight.w800,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
+                            trailing: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: good
+                                    ? oppor.successContainer
+                                    : oppor.warningContainer,
+                                borderRadius: BorderRadius.circular(
+                                  AppConstants.radiusPill,
+                                ),
+                              ),
+                              child: Text(
+                                '${item.correctCount}/${item.totalCount}  ${item.percentage}%',
+                                style: context.textTheme.labelMedium?.copyWith(
+                                  color: good ? oppor.success : oppor.warning,
+                                  fontWeight: FontWeight.w800,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
                               ),
                             ),
                           );
@@ -338,7 +491,6 @@ class HomeScreen extends StatelessWidget {
                   ],
                 ),
               ),
-            ],
           ],
         ),
       ),
@@ -362,8 +514,290 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
-class _DailyHeroCard extends StatelessWidget {
-  const _DailyHeroCard({
+class _DashboardSearchBar extends StatefulWidget {
+  const _DashboardSearchBar({
+    required this.controller,
+    required this.appController,
+    required this.trendingQueries,
+    required this.totalPairs,
+    required this.onSubmit,
+    required this.onPickTrending,
+  });
+
+  final TextEditingController controller;
+  final OpporController appController;
+  final List<String> trendingQueries;
+  final int totalPairs;
+  final ValueChanged<String> onSubmit;
+  final ValueChanged<String> onPickTrending;
+
+  @override
+  State<_DashboardSearchBar> createState() => _DashboardSearchBarState();
+}
+
+class _DashboardSearchBarState extends State<_DashboardSearchBar> {
+  String _liveQuery = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final oppor = context.opporColors;
+    final hasQuery = _liveQuery.trim().isNotEmpty;
+    final liveMatches = hasQuery
+        ? widget.appController.instantSearch(_liveQuery, limit: 4)
+        : const <SearchMatch>[];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextField(
+          controller: widget.controller,
+          textInputAction: TextInputAction.search,
+          onChanged: (val) => setState(() => _liveQuery = val),
+          onSubmitted: (val) {
+            setState(() => _liveQuery = '');
+            widget.onSubmit(val);
+          },
+          decoration: InputDecoration(
+            hintText:
+                'Instant search: "opposite of calm", "ancent", or synonym...',
+            prefixIcon: Icon(
+              Icons.auto_awesome_rounded,
+              color: oppor.wordAccent,
+            ),
+            suffixIcon: hasQuery
+                ? IconButton(
+                    tooltip: 'Clear',
+                    onPressed: () {
+                      widget.controller.clear();
+                      setState(() => _liveQuery = '');
+                    },
+                    icon: const Icon(Icons.close_rounded, size: 19),
+                  )
+                : Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: IconButton.filledTonal(
+                      tooltip: 'Search library',
+                      onPressed: () => widget.onSubmit(widget.controller.text),
+                      style: IconButton.styleFrom(
+                        backgroundColor: oppor.wordContainer,
+                        foregroundColor: oppor.wordAccent,
+                        minimumSize: const Size(38, 38),
+                      ),
+                      icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+                    ),
+                  ),
+          ),
+        ),
+
+        // Instant live results card right on the Home Dashboard
+        AnimatedSwitcher(
+          duration: AppConstants.fastDuration,
+          child: hasQuery
+              ? Padding(
+                  key: const ValueKey<String>('instant-results'),
+                  padding: const EdgeInsets.only(top: AppConstants.spaceXs),
+                  child: Card(
+                    clipBehavior: Clip.antiAlias,
+                    shape: RoundedRectangleBorder(
+                      borderRadius:
+                          BorderRadius.circular(AppConstants.radiusLg),
+                      side: BorderSide(
+                        color: oppor.wordAccent.withValues(alpha: 0.35),
+                        width: 1.3,
+                      ),
+                    ),
+                    child: liveMatches.isEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.all(AppConstants.spaceMd),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.search_off_rounded,
+                                  color: context.colors.onSurfaceVariant,
+                                ),
+                                const SizedBox(width: AppConstants.spaceSm),
+                                Expanded(
+                                  child: Text(
+                                    'No instant match for "$_liveQuery".',
+                                    style: context.textTheme.bodySmall?.copyWith(
+                                      color: context.colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        : Column(
+                            children: [
+                              for (var i = 0; i < liveMatches.length; i++) ...[
+                                Builder(
+                                  builder: (context) {
+                                    final m = liveMatches[i];
+                                    return ListTile(
+                                      dense: true,
+                                      leading: Container(
+                                        width: 34,
+                                        height: 34,
+                                        decoration: BoxDecoration(
+                                          color: oppor.wordContainer,
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                        ),
+                                        child: Icon(
+                                          m.isFuzzy
+                                              ? Icons.spellcheck_rounded
+                                              : Icons.compare_arrows_rounded,
+                                          size: 18,
+                                          color: oppor.wordAccent,
+                                        ),
+                                      ),
+                                      title: Wrap(
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        spacing: 5,
+                                        children: [
+                                          Text(
+                                            m.spotlightQueryWord,
+                                            style: context.textTheme.titleSmall
+                                                ?.copyWith(
+                                              color: oppor.wordAccent,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                          const Icon(
+                                            Icons.arrow_forward_rounded,
+                                            size: 14,
+                                          ),
+                                          Text(
+                                            m.spotlightAnswerWord,
+                                            style: context.textTheme.titleSmall
+                                                ?.copyWith(
+                                              color: oppor.oppositeAccent,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      subtitle: Text(
+                                        m.pair.wordDefinition,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      trailing: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 3,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: oppor.successContainer,
+                                          borderRadius: BorderRadius.circular(
+                                            AppConstants.radiusPill,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          m.matchType.label,
+                                          style: context.textTheme.labelSmall
+                                              ?.copyWith(
+                                            color: oppor.success,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                      onTap: () {
+                                        final q = _liveQuery;
+                                        widget.controller.clear();
+                                        setState(() => _liveQuery = '');
+                                        FocusScope.of(context).unfocus();
+                                        widget.appController
+                                            .addRecentSearch(q);
+                                        showWordDetailScreen(
+                                          context: context,
+                                          controller: widget.appController,
+                                          pair: m.pair,
+                                          sequence: liveMatches
+                                              .map((e) => e.pair)
+                                              .toList(),
+                                        );
+                                      },
+                                    );
+                                  },
+                                ),
+                                if (i < liveMatches.length - 1)
+                                  const Divider(indent: 58),
+                              ],
+                              const Divider(),
+                              InkWell(
+                                onTap: () {
+                                  final q = _liveQuery;
+                                  setState(() => _liveQuery = '');
+                                  widget.onSubmit(q);
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 10,
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      'Open full Smart Search results →',
+                                      style:
+                                          context.textTheme.labelLarge?.copyWith(
+                                        color: oppor.wordAccent,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                  ),
+                )
+              : Padding(
+                  key: const ValueKey<String>('trending-chips'),
+                  padding: const EdgeInsets.only(top: AppConstants.spaceXs),
+                  child: SizedBox(
+                    height: 34,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: Center(
+                            child: Text(
+                              'Trending:',
+                              style: context.textTheme.labelSmall?.copyWith(
+                                color: context.colors.onSurfaceVariant,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                        for (final term in widget.trendingQueries)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: ActionChip(
+                              label: Text(term),
+                              visualDensity: VisualDensity.compact,
+                              labelStyle: context.textTheme.labelSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 6),
+                              onPressed: () => widget.onPickTrending(term),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ProgressHeroCard extends StatelessWidget {
+  const _ProgressHeroCard({
     required this.stats,
     required this.onStartFlashcards,
     required this.onStartQuiz,
@@ -377,158 +811,277 @@ class _DailyHeroCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final oppor = context.opporColors;
     final goalReached = stats.isDailyGoalReached;
+    final masteryPct = (stats.masteryProgress * 100).round();
 
     return Container(
-      padding: const EdgeInsets.all(AppConstants.spaceLg),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [oppor.heroStart, oppor.heroEnd],
+          colors: <Color>[oppor.heroStart, oppor.heroEnd],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(AppConstants.radiusXl),
-        boxShadow: [
+        boxShadow: <BoxShadow>[
           BoxShadow(
-            color: oppor.heroStart.withValues(alpha: 0.24),
-            blurRadius: 20,
+            color: oppor.heroStart.withValues(alpha: 0.25),
+            blurRadius: 22,
             offset: const Offset(0, 10),
           ),
         ],
       ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final ring = ProgressRing(
-            progress: stats.dailyProgress,
-            size: 86,
-            strokeWidth: 8,
-            activeColor:
-                goalReached ? const Color(0xFF7CEBC5) : Colors.white,
-            trackColor: Colors.white.withValues(alpha: 0.22),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '${stats.reviewedToday}/${stats.dailyGoal}',
-                  style: context.textTheme.titleMedium?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+      child: Stack(
+        children: [
+          // Subtle ambient warm highlight orb
+          Positioned(
+            top: -50,
+            right: -30,
+            child: IgnorePointer(
+              child: Container(
+                width: 170,
+                height: 170,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: <Color>[
+                      const Color(0xFFFF9B84).withValues(alpha: 0.28),
+                      const Color(0xFFFF9B84).withValues(alpha: 0.0),
+                    ],
                   ),
                 ),
-                Text(
-                  'today',
-                  style: context.textTheme.labelSmall?.copyWith(
-                    color: Colors.white70,
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(AppConstants.spaceLg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final ring = ProgressRing(
+                      progress: stats.dailyProgress,
+                      size: 92,
+                      strokeWidth: 8.5,
+                      activeColor:
+                          goalReached ? const Color(0xFF7CEBC5) : Colors.white,
+                      trackColor: Colors.white.withValues(alpha: 0.22),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '${stats.reviewedToday}/${stats.dailyGoal}',
+                            style: context.textTheme.titleMedium?.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w900,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            'today',
+                            style: context.textTheme.labelSmall?.copyWith(
+                              color: Colors.white70,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+
+                    final copy = Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(
+                                  AppConstants.radiusPill,
+                                ),
+                              ),
+                              child: Text(
+                                goalReached
+                                    ? 'DAILY GOAL REACHED'
+                                    : 'YOUR PROGRESS',
+                                style: context.textTheme.labelSmall?.copyWith(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.9,
+                                ),
+                              ),
+                            ),
+                            if (stats.streakDays > 0)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFF8A6B)
+                                      .withValues(alpha: 0.28),
+                                  borderRadius: BorderRadius.circular(
+                                    AppConstants.radiusPill,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.local_fire_department_rounded,
+                                      size: 13,
+                                      color: Color(0xFFFFD1B3),
+                                    ),
+                                    const SizedBox(width: 3),
+                                    Text(
+                                      '${stats.streakDays}d streak',
+                                      style: context.textTheme.labelSmall
+                                          ?.copyWith(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: AppConstants.spaceSm),
+                        Text(
+                          goalReached
+                              ? 'Outstanding focus today!'
+                              : 'Keep building word mastery',
+                          style: context.textTheme.headlineSmall?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          goalReached
+                              ? 'Lock in your streak with a quick practice quiz.'
+                              : 'Review ${stats.dailyGoal - stats.reviewedToday} more ${stats.dailyGoal - stats.reviewedToday == 1 ? 'pair' : 'pairs'} to hit today\'s goal.',
+                          style: context.textTheme.bodyMedium?.copyWith(
+                            color: Colors.white.withValues(alpha: 0.86),
+                          ),
+                        ),
+                      ],
+                    );
+
+                    if (constraints.maxWidth >= 420) {
+                      return Row(
+                        children: [
+                          Expanded(child: copy),
+                          const SizedBox(width: AppConstants.spaceMd),
+                          ring,
+                        ],
+                      );
+                    }
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        copy,
+                        const SizedBox(height: AppConstants.spaceMd),
+                        ring,
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: AppConstants.spaceMd),
+
+                // Overall mastery linear progress bar
+                Row(
+                  children: [
+                    Text(
+                      'Overall mastery',
+                      style: context.textTheme.labelSmall?.copyWith(
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      '${stats.masteredCount} of ${stats.totalPairs} pairs ($masteryPct%)',
+                      style: context.textTheme.labelSmall?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(AppConstants.radiusPill),
+                  child: LinearProgressIndicator(
+                    value: stats.masteryProgress,
+                    minHeight: 7,
+                    backgroundColor: Colors.white.withValues(alpha: 0.2),
+                    valueColor: const AlwaysStoppedAnimation<Color>(
+                      Color(0xFF7CEBC5),
+                    ),
                   ),
+                ),
+                const SizedBox(height: AppConstants.spaceMd),
+                Wrap(
+                  spacing: AppConstants.spaceSm,
+                  runSpacing: AppConstants.spaceXs,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: onStartFlashcards,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: oppor.heroStart,
+                        minimumSize: const Size(0, 44),
+                      ),
+                      icon: const Icon(Icons.style_rounded, size: 18),
+                      label: const Text('Resume Flashcards'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: onStartQuiz,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size(0, 44),
+                        side: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      icon: const Icon(Icons.quiz_outlined, size: 18),
+                      label: const Text('Start Quiz'),
+                    ),
+                  ],
                 ),
               ],
             ),
-          );
-
-          final copy = Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(AppConstants.radiusPill),
-                ),
-                child: Text(
-                  goalReached ? 'DAILY GOAL REACHED' : 'DAILY LEARNING GOAL',
-                  style: context.textTheme.labelSmall?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.9,
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppConstants.spaceSm),
-              Text(
-                goalReached
-                    ? 'Fantastic momentum today!'
-                    : 'Build mastery with clear contrasts',
-                style: context.textTheme.headlineSmall?.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                goalReached
-                    ? 'Take a quick quiz to lock in what you learned.'
-                    : 'Study opposite words with real examples, flashcards, and guided quizzes.',
-                style: context.textTheme.bodyMedium?.copyWith(
-                  color: Colors.white.withValues(alpha: 0.85),
-                ),
-              ),
-              const SizedBox(height: AppConstants.spaceMd),
-              Wrap(
-                spacing: AppConstants.spaceSm,
-                runSpacing: AppConstants.spaceXs,
-                children: [
-                  FilledButton.icon(
-                    onPressed: onStartFlashcards,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: oppor.heroStart,
-                    ),
-                    icon: const Icon(Icons.style_rounded, size: 18),
-                    label: const Text('Start Flashcards'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: onStartQuiz,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      side: BorderSide(
-                        color: Colors.white.withValues(alpha: 0.45),
-                      ),
-                    ),
-                    icon: const Icon(Icons.quiz_outlined, size: 18),
-                    label: const Text('Take Quiz'),
-                  ),
-                ],
-              ),
-            ],
-          );
-
-          if (constraints.maxWidth >= 430) {
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(child: copy),
-                const SizedBox(width: AppConstants.spaceMd),
-                ring,
-              ],
-            );
-          }
-
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              copy,
-              const SizedBox(height: AppConstants.spaceMd),
-              ring,
-            ],
-          );
-        },
+          ),
+        ],
       ),
     );
   }
 }
 
-class _WordOfDayCard extends StatelessWidget {
-  const _WordOfDayCard({
+class _DailyWordSpotlightCard extends StatelessWidget {
+  const _DailyWordSpotlightCard({
     required this.pair,
     required this.isSaved,
+    required this.isMastered,
     required this.onToggleSaved,
+    required this.onToggleMastered,
     required this.onOpen,
   });
 
   final OppositePair pair;
   final bool isSaved;
+  final bool isMastered;
   final VoidCallback onToggleSaved;
+  final VoidCallback onToggleMastered;
   final VoidCallback onOpen;
 
   @override
@@ -550,16 +1103,50 @@ class _WordOfDayCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  DifficultyBadge(level: pair.difficulty, compact: true),
-                  const SizedBox(width: AppConstants.spaceXs),
-                  Text(
-                    '${pair.category.label}  •  ${pair.partOfSpeech.abbreviation}',
-                    style: context.textTheme.labelSmall?.copyWith(
-                      color: context.colors.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: oppor.wordContainer,
+                      borderRadius:
+                          BorderRadius.circular(AppConstants.radiusPill),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.auto_awesome_rounded,
+                          size: 13,
+                          color: oppor.wordAccent,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          'TODAY',
+                          style: context.textTheme.labelSmall?.copyWith(
+                            color: oppor.wordAccent,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.7,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: AppConstants.spaceXs),
+                  DifficultyBadge(level: pair.difficulty, compact: true),
+                  const SizedBox(width: AppConstants.spaceXs),
+                  Expanded(
+                    child: Text(
+                      '${pair.category.label} • ${pair.partOfSpeech.abbreviation}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.textTheme.labelSmall?.copyWith(
+                        color: context.colors.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
                   IconButton(
                     tooltip: isSaved ? 'Remove bookmark' : 'Save pair',
                     visualDensity: VisualDensity.compact,
@@ -576,7 +1163,7 @@ class _WordOfDayCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: AppConstants.spaceSm),
-              WordComparisonBanner(pair: pair, compact: true),
+              WordComparisonBanner(pair: pair),
               const SizedBox(height: AppConstants.spaceSm),
               Container(
                 width: double.infinity,
@@ -595,7 +1182,7 @@ class _WordOfDayCard extends StatelessWidget {
                         baseStyle: exampleStyle,
                         highlightStyle: exampleStyle.copyWith(
                           color: oppor.wordAccent,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ),
@@ -607,12 +1194,49 @@ class _WordOfDayCard extends StatelessWidget {
                         baseStyle: exampleStyle,
                         highlightStyle: exampleStyle.copyWith(
                           color: oppor.oppositeAccent,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ),
                   ],
                 ),
+              ),
+              const SizedBox(height: AppConstants.spaceSm),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      pair.usageTip,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.textTheme.bodySmall?.copyWith(
+                        color: context.colors.onSurfaceVariant,
+                        fontStyle: FontStyle.italic,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppConstants.spaceXs),
+                  TextButton.icon(
+                    onPressed: onToggleMastered,
+                    style: TextButton.styleFrom(
+                      foregroundColor:
+                          isMastered ? oppor.success : oppor.wordAccent,
+                      minimumSize: Size.zero,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    icon: Icon(
+                      isMastered
+                          ? Icons.verified_rounded
+                          : Icons.check_circle_outline_rounded,
+                      size: 16,
+                    ),
+                    label: Text(isMastered ? 'Mastered' : 'Mark done'),
+                  ),
+                ],
               ),
             ],
           ),
@@ -622,8 +1246,8 @@ class _WordOfDayCard extends StatelessWidget {
   }
 }
 
-class _PracticeActionCard extends StatelessWidget {
-  const _PracticeActionCard({
+class _QuickActionTile extends StatelessWidget {
+  const _QuickActionTile({
     required this.icon,
     required this.title,
     required this.subtitle,
@@ -647,44 +1271,45 @@ class _PracticeActionCard extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(AppConstants.spaceMd),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: containerColor,
-                  borderRadius: BorderRadius.circular(AppConstants.radiusMd),
-                ),
-                child: Icon(icon, color: accentColor, size: 24),
+              Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: containerColor,
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                    child: Icon(icon, color: accentColor, size: 22),
+                  ),
+                  const Spacer(),
+                  Icon(
+                    Icons.arrow_outward_rounded,
+                    size: 16,
+                    color: context.colors.onSurfaceVariant,
+                  ),
+                ],
               ),
-              const SizedBox(width: AppConstants.spaceSm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: context.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.textTheme.bodySmall?.copyWith(
-                        color: context.colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+              const SizedBox(height: AppConstants.spaceSm),
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
                 ),
               ),
-              Icon(
-                Icons.arrow_forward_ios_rounded,
-                size: 14,
-                color: context.colors.onSurfaceVariant,
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.textTheme.labelSmall?.copyWith(
+                  color: context.colors.onSurfaceVariant,
+                ),
               ),
             ],
           ),
@@ -694,8 +1319,8 @@ class _PracticeActionCard extends StatelessWidget {
   }
 }
 
-class _CategoryProgressCard extends StatelessWidget {
-  const _CategoryProgressCard({
+class _CategoryMasteryCard extends StatelessWidget {
+  const _CategoryMasteryCard({
     required this.category,
     required this.total,
     required this.mastered,
@@ -712,6 +1337,7 @@ class _CategoryProgressCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final progress = total == 0 ? 0.0 : mastered / total;
+    final pct = (progress * 100).round();
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -725,13 +1351,13 @@ class _CategoryProgressCard extends StatelessWidget {
               Row(
                 children: [
                   Container(
-                    width: 40,
-                    height: 40,
+                    width: 42,
+                    height: 42,
                     decoration: BoxDecoration(
                       color: accentColor.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Icon(category.icon, color: accentColor, size: 20),
+                    child: Icon(category.icon, color: accentColor, size: 21),
                   ),
                   const SizedBox(width: AppConstants.spaceSm),
                   Expanded(
@@ -747,7 +1373,7 @@ class _CategoryProgressCard extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          '$total pairs',
+                          '$mastered / $total mastered',
                           style: context.textTheme.labelSmall?.copyWith(
                             color: context.colors.onSurfaceVariant,
                           ),
@@ -755,12 +1381,23 @@ class _CategoryProgressCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  Text(
-                    '$mastered/$total',
-                    style: context.textTheme.labelMedium?.copyWith(
-                      color: accentColor,
-                      fontWeight: FontWeight.w800,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: accentColor.withValues(alpha: 0.12),
+                      borderRadius:
+                          BorderRadius.circular(AppConstants.radiusPill),
+                    ),
+                    child: Text(
+                      '$pct%',
+                      style: context.textTheme.labelSmall?.copyWith(
+                        color: accentColor,
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ),
                 ],

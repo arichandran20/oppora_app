@@ -17,6 +17,7 @@ class OppositePairCard extends StatelessWidget {
     required this.onTap,
     required this.onToggleSaved,
     this.showExample = true,
+    this.matchReasonLabel,
   });
 
   final OppositePair pair;
@@ -25,6 +26,7 @@ class OppositePairCard extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onToggleSaved;
   final bool showExample;
+  final String? matchReasonLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -163,6 +165,27 @@ class OppositePairCard extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (matchReasonLabel != null) ...[
+                    const SizedBox(width: AppConstants.spaceXs),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: oppor.wordContainer,
+                        borderRadius:
+                            BorderRadius.circular(AppConstants.radiusPill),
+                      ),
+                      child: Text(
+                        matchReasonLabel!,
+                        style: context.textTheme.labelSmall?.copyWith(
+                          color: oppor.wordAccent,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
                   const Spacer(),
                   if (isMastered)
                     Row(

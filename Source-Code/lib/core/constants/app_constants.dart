@@ -46,4 +46,8 @@ abstract final class AppConstants {
   static const String keyStreakDays = 'oppor_streak_days_v1';
   static const String keyThemeMode = 'oppor_theme_mode_v1';
   static const String keyOnboardingCompleted = 'oppor_onboarding_completed_v1';
+  static const String keyCurrentUser = 'oppor_current_user_v1';
+  static const String keyRegisteredAccounts = 'oppor_registered_accounts_v1';
+  static const String keyRecentSearches = 'oppor_recent_searches_v1';
+  static const int maxRecentSearches = 8;
 }

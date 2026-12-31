@@ -1,5 +1,6 @@
 import '../entities/opposite_pair.dart';
 import '../entities/quiz_result.dart';
+import '../entities/user_profile.dart';
 
 abstract interface class OppositeRepository {
   List<OppositePair> getAllPairs();
@@ -28,6 +29,15 @@ abstract interface class OppositeRepository {
 
   Future<bool> loadOnboardingCompleted();
   Future<void> saveOnboardingCompleted(bool completed);
+
+  Future<UserProfile?> loadCurrentUser();
+  Future<void> saveCurrentUser(UserProfile? user);
+
+  Future<List<Map<String, String>>> loadRegisteredAccounts();
+  Future<void> saveRegisteredAccounts(List<Map<String, String>> accounts);
+
+  Future<List<String>> loadRecentSearches();
+  Future<void> saveRecentSearches(List<String> queries);
 
   Future<void> clearAllProgress();
 }

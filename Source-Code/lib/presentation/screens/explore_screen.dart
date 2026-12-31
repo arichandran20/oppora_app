@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../../domain/entities/word_enums.dart';
+import '../../domain/usecases/smart_search_pairs.dart';
 import '../controllers/oppor_controller.dart';
 import '../widgets/adaptive_scaffold.dart';
 import '../widgets/category_chip_bar.dart';
@@ -21,6 +22,14 @@ class ExploreScreen extends StatefulWidget {
 
 class _ExploreScreenState extends State<ExploreScreen> {
   late final TextEditingController _searchController;
+
+  static const List<String> _smartSuggestions = <String>[
+    'opposite of calm',
+    'courageous',
+    'ancient',
+    'temperature',
+    'abundant',
+  ];
 
   @override
   void initState() {
@@ -57,16 +66,33 @@ class _ExploreScreenState extends State<ExploreScreen> {
     super.dispose();
   }
 
+  void _applyQuery(String query, {bool saveHistory = false}) {
+    _searchController.value = TextEditingValue(
+      text: query,
+      selection: TextSelection.collapsed(offset: query.length),
+    );
+    widget.controller.setSearchQuery(query);
+    if (saveHistory) {
+      widget.controller.addRecentSearch(query);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
-    final results = controller.filteredPairs;
+    final isSearching = controller.searchQuery.trim().isNotEmpty;
+    final smartMatches =
+        isSearching ? controller.smartSearchMatches : const <SearchMatch>[];
+    final results = isSearching
+        ? smartMatches.map((m) => m.pair).toList()
+        : controller.filteredPairs;
+    final topMatch = smartMatches.isNotEmpty ? smartMatches.first : null;
 
     return SafeArea(
       child: ResponsiveContent(
         child: CustomScrollView(
           slivers: [
-            // Header
+            // Header + Smart Search field
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(
@@ -85,14 +111,14 @@ class _ExploreScreenState extends State<ExploreScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Explore Opposites',
+                                'Smart Search',
                                 style:
                                     context.textTheme.headlineMedium?.copyWith(
                                   fontWeight: FontWeight.w800,
                                 ),
                               ),
                               Text(
-                                'Search by word, meaning, example, or synonym',
+                                'Find opposites instantly — supports synonyms & typos',
                                 style: context.textTheme.bodySmall?.copyWith(
                                   color: context.colors.onSurfaceVariant,
                                 ),
@@ -100,60 +126,211 @@ class _ExploreScreenState extends State<ExploreScreen> {
                             ],
                           ),
                         ),
-                        PopupMenuButton<PairSortOrder>(
-                          tooltip: 'Sort order',
-                          initialValue: controller.sortOrder,
-                          onSelected: controller.setSortOrder,
-                          icon: const Icon(Icons.sort_rounded),
-                          itemBuilder: (context) => [
-                            for (final order in PairSortOrder.values)
-                              PopupMenuItem<PairSortOrder>(
-                                value: order,
-                                child: Row(
-                                  children: [
-                                    if (controller.sortOrder == order)
-                                      Icon(
-                                        Icons.check_rounded,
-                                        size: 18,
-                                        color: context.opporColors.wordAccent,
-                                      )
-                                    else
-                                      const SizedBox(width: 18),
-                                    const SizedBox(width: 8),
-                                    Text('Sort: ${order.label}'),
-                                  ],
+                        if (!isSearching)
+                          PopupMenuButton<PairSortOrder>(
+                            tooltip: 'Sort order',
+                            initialValue: controller.sortOrder,
+                            onSelected: controller.setSortOrder,
+                            icon: const Icon(Icons.sort_rounded),
+                            itemBuilder: (context) => [
+                              for (final order in PairSortOrder.values)
+                                PopupMenuItem<PairSortOrder>(
+                                  value: order,
+                                  child: Row(
+                                    children: [
+                                      if (controller.sortOrder == order)
+                                        Icon(
+                                          Icons.check_rounded,
+                                          size: 18,
+                                          color: context.opporColors.wordAccent,
+                                        )
+                                      else
+                                        const SizedBox(width: 18),
+                                      const SizedBox(width: 8),
+                                      Text('Sort: ${order.label}'),
+                                    ],
+                                  ),
                                 ),
+                            ],
+                          )
+                        else
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: context.opporColors.wordContainer,
+                              borderRadius: BorderRadius.circular(
+                                AppConstants.radiusPill,
                               ),
-                          ],
-                        ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.auto_awesome_rounded,
+                                  size: 14,
+                                  color: context.opporColors.wordAccent,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  'Best match',
+                                  style: context.textTheme.labelSmall?.copyWith(
+                                    color: context.opporColors.wordAccent,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                       ],
                     ),
                     const SizedBox(height: AppConstants.spaceMd),
 
-                    // Search field
+                    // Smart Search field
                     TextField(
                       controller: _searchController,
                       onChanged: controller.setSearchQuery,
+                      onSubmitted: (val) => controller.addRecentSearch(val),
                       textInputAction: TextInputAction.search,
                       decoration: InputDecoration(
-                        hintText: 'Try "calm", "ancient", or "temperature"...',
-                        prefixIcon: const Icon(Icons.search_rounded),
-                        suffixIcon: controller.searchQuery.isNotEmpty
+                        hintText:
+                            'Try "opposite of brave", "ancent", or "courageous"...',
+                        prefixIcon: Icon(
+                          Icons.auto_awesome_rounded,
+                          color: context.opporColors.wordAccent,
+                        ),
+                        suffixIcon: isSearching
                             ? IconButton(
                                 tooltip: 'Clear search',
-                                onPressed: () {
-                                  _searchController.clear();
-                                  controller.setSearchQuery('');
-                                },
+                                onPressed: () => _applyQuery(''),
                                 icon: const Icon(Icons.close_rounded),
                               )
                             : null,
                       ),
                     ),
+
+                    // Recent searches & quick suggestions when idle
+                    if (!isSearching) ...[
+                      const SizedBox(height: AppConstants.spaceSm),
+                      if (controller.recentSearches.isNotEmpty) ...[
+                        Row(
+                          children: [
+                            Text(
+                              'Recent searches',
+                              style: context.textTheme.labelSmall?.copyWith(
+                                color: context.colors.onSurfaceVariant,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const Spacer(),
+                            TextButton(
+                              onPressed: controller.clearRecentSearches,
+                              style: TextButton.styleFrom(
+                                minimumSize: Size.zero,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              child: const Text('Clear'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        SizedBox(
+                          height: 36,
+                          child: ListView(
+                            scrollDirection: Axis.horizontal,
+                            children: [
+                              for (final term in controller.recentSearches)
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 6),
+                                  child: InputChip(
+                                    label: Text(term),
+                                    avatar: const Icon(
+                                      Icons.history_rounded,
+                                      size: 15,
+                                    ),
+                                    visualDensity: VisualDensity.compact,
+                                    onPressed: () => _applyQuery(term),
+                                    onDeleted: () =>
+                                        controller.removeRecentSearch(term),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: AppConstants.spaceXs),
+                      ],
+                      SizedBox(
+                        height: 34,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: Center(
+                                child: Text(
+                                  'Try:',
+                                  style: context.textTheme.labelSmall?.copyWith(
+                                    color: context.colors.onSurfaceVariant,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            for (final hint in _smartSuggestions)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: ActionChip(
+                                  label: Text(hint),
+                                  visualDensity: VisualDensity.compact,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                  ),
+                                  onPressed: () =>
+                                      _applyQuery(hint, saveHistory: true),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
             ),
+
+            // Instant Opposite Answer Banner
+            if (isSearching && topMatch != null && topMatch.isInstantAnswer)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppConstants.spaceLg,
+                    AppConstants.spaceXs,
+                    AppConstants.spaceLg,
+                    AppConstants.spaceSm,
+                  ),
+                  child: _InstantOppositeBanner(
+                    match: topMatch,
+                    isSaved: controller.isSaved(topMatch.pair.id),
+                    onToggleSaved: () =>
+                        controller.toggleSaved(topMatch.pair.id),
+                    onOpenDetail: () {
+                      controller.addRecentSearch(controller.searchQuery);
+                      showWordDetailScreen(
+                        context: context,
+                        controller: controller,
+                        pair: topMatch.pair,
+                        sequence: results,
+                      );
+                    },
+                  ),
+                ),
+              ),
 
             // Category horizontal chips
             SliverToBoxAdapter(
@@ -175,43 +352,37 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   AppConstants.spaceLg,
                   AppConstants.spaceXs,
                 ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            for (final level in DifficultyLevel.values)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 6),
-                                child: ChoiceChip(
-                                  label: Text(level.label),
-                                  selected: controller.exploreDifficulty == level,
-                                  onSelected: (selected) =>
-                                      controller.setExploreDifficulty(
-                                    selected ? level : null,
-                                  ),
-                                ),
-                              ),
-                            const SizedBox(width: 6),
-                            for (final pos in PartOfSpeech.values)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 6),
-                                child: ChoiceChip(
-                                  label: Text(pos.abbreviation),
-                                  selected: controller.explorePos == pos,
-                                  onSelected: (selected) =>
-                                      controller.setExplorePos(
-                                    selected ? pos : null,
-                                  ),
-                                ),
-                              ),
-                          ],
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final level in DifficultyLevel.values)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ChoiceChip(
+                            label: Text(level.label),
+                            selected: controller.exploreDifficulty == level,
+                            onSelected: (selected) =>
+                                controller.setExploreDifficulty(
+                              selected ? level : null,
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                  ],
+                      const SizedBox(width: 6),
+                      for (final pos in PartOfSpeech.values)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ChoiceChip(
+                            label: Text(pos.abbreviation),
+                            selected: controller.explorePos == pos,
+                            onSelected: (selected) =>
+                                controller.setExplorePos(
+                              selected ? pos : null,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -264,7 +435,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   icon: Icons.search_off_rounded,
                   title: 'No matching pairs',
                   message:
-                      'Try a broader keyword or clear your active category and level filters.',
+                      'Try a simpler word, a synonym, or clear your active category and level filters.',
                   actionLabel: 'Reset filters',
                   onAction: () {
                     _searchController.clear();
@@ -296,24 +467,34 @@ class _ExploreScreenState extends State<ExploreScreen> {
                             const SizedBox(height: AppConstants.spaceSm),
                         itemBuilder: (context, index) {
                           final pair = results[index];
+                          final matchLabel = isSearching
+                              ? smartMatches[index].matchType.label
+                              : null;
                           return OppositePairCard(
                             pair: pair,
                             isSaved: controller.isSaved(pair.id),
                             isMastered: controller.isMastered(pair.id),
+                            matchReasonLabel: matchLabel,
                             onToggleSaved: () =>
                                 controller.toggleSaved(pair.id),
-                            onTap: () => showWordDetailScreen(
-                              context: context,
-                              controller: controller,
-                              pair: pair,
-                              sequence: results,
-                            ),
+                            onTap: () {
+                              if (isSearching) {
+                                controller.addRecentSearch(
+                                  controller.searchQuery,
+                                );
+                              }
+                              showWordDetailScreen(
+                                context: context,
+                                controller: controller,
+                                pair: pair,
+                                sequence: results,
+                              );
+                            },
                           );
                         },
                       );
                     }
 
-                    // Dynamic multi-column layout using paired/grouped rows to avoid fixed-height overflow.
                     final rowCount =
                         (results.length / crossAxisCount).ceil();
                     return SliverList.separated(
@@ -337,16 +518,28 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                           isMastered: controller.isMastered(
                                             results[start + col].id,
                                           ),
+                                          matchReasonLabel: isSearching
+                                              ? smartMatches[start + col]
+                                                  .matchType
+                                                  .label
+                                              : null,
                                           onToggleSaved: () =>
                                               controller.toggleSaved(
                                             results[start + col].id,
                                           ),
-                                          onTap: () => showWordDetailScreen(
-                                            context: context,
-                                            controller: controller,
-                                            pair: results[start + col],
-                                            sequence: results,
-                                          ),
+                                          onTap: () {
+                                            if (isSearching) {
+                                              controller.addRecentSearch(
+                                                controller.searchQuery,
+                                              );
+                                            }
+                                            showWordDetailScreen(
+                                              context: context,
+                                              controller: controller,
+                                              pair: results[start + col],
+                                              sequence: results,
+                                            );
+                                          },
                                         )
                                       : const SizedBox.shrink(),
                                 ),
@@ -362,6 +555,143 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 ),
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Spotlight card that reveals the instant opposite answer right above search results.
+class _InstantOppositeBanner extends StatelessWidget {
+  const _InstantOppositeBanner({
+    required this.match,
+    required this.isSaved,
+    required this.onToggleSaved,
+    required this.onOpenDetail,
+  });
+
+  final SearchMatch match;
+  final bool isSaved;
+  final VoidCallback onToggleSaved;
+  final VoidCallback onOpenDetail;
+
+  @override
+  Widget build(BuildContext context) {
+    final oppor = context.opporColors;
+    final queryWord = match.spotlightQueryWord;
+    final answerWord = match.spotlightAnswerWord;
+
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: <Color>[oppor.heroStart, oppor.heroEnd],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(AppConstants.radiusLg),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: oppor.heroStart.withValues(alpha: 0.2),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onOpenDetail,
+          borderRadius: BorderRadius.circular(AppConstants.radiusLg),
+          child: Padding(
+            padding: const EdgeInsets.all(AppConstants.spaceMd),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.18),
+                        borderRadius:
+                            BorderRadius.circular(AppConstants.radiusPill),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.bolt_rounded,
+                            size: 13,
+                            color: Color(0xFFFFD1B3),
+                          ),
+                          const SizedBox(width: 3),
+                          Text(
+                            match.isFuzzy
+                                ? 'DID YOU MEAN "$queryWord"?'
+                                : 'INSTANT OPPOSITE  •  ${match.matchType.label.toUpperCase()}',
+                            style: context.textTheme.labelSmall?.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.6,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      tooltip: isSaved ? 'Remove bookmark' : 'Save pair',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: onToggleSaved,
+                      icon: Icon(
+                        isSaved
+                            ? Icons.bookmark_rounded
+                            : Icons.bookmark_outline_rounded,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppConstants.spaceXs),
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    Text(
+                      queryWord,
+                      style: context.textTheme.headlineSmall?.copyWith(
+                        color: Colors.white.withValues(alpha: 0.88),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const Icon(
+                      Icons.arrow_forward_rounded,
+                      color: Color(0xFF7CEBC5),
+                      size: 22,
+                    ),
+                    Text(
+                      answerWord,
+                      style: context.textTheme.headlineSmall?.copyWith(
+                        color: const Color(0xFF7CEBC5),
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Tap to view definitions, phonetics, examples & usage tip.',
+                  style: context.textTheme.labelSmall?.copyWith(
+                    color: Colors.white70,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

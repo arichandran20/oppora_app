@@ -3,15 +3,18 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/utils/form_validators.dart';
 import '../../core/utils/text_highlight.dart';
 import '../../domain/entities/opposite_pair.dart';
 import '../../domain/entities/quiz_question.dart';
 import '../../domain/entities/quiz_result.dart';
 import '../../domain/entities/study_stats.dart';
+import '../../domain/entities/user_profile.dart';
 import '../../domain/entities/word_enums.dart';
 import '../../domain/repositories/opposite_repository.dart';
 import '../../domain/usecases/filter_opposite_pairs.dart';
 import '../../domain/usecases/generate_quiz.dart';
+import '../../domain/usecases/smart_search_pairs.dart';
 
 /// Central application state controller using [ChangeNotifier].
 ///
@@ -22,18 +25,23 @@ class OpporController extends ChangeNotifier {
     required OppositeRepository repository,
     FilterOppositePairs filterUseCase = const FilterOppositePairs(),
     GenerateQuiz generateQuizUseCase = const GenerateQuiz(),
+    SmartSearchPairs smartSearchUseCase = const SmartSearchPairs(),
   })  : _repository = repository,
         _filterUseCase = filterUseCase,
         _generateQuizUseCase = generateQuizUseCase,
+        _smartSearchUseCase = smartSearchUseCase,
         _allPairs = repository.getAllPairs();
 
   final OppositeRepository _repository;
   final FilterOppositePairs _filterUseCase;
   final GenerateQuiz _generateQuizUseCase;
+  final SmartSearchPairs _smartSearchUseCase;
   final List<OppositePair> _allPairs;
 
   bool _isInitialized = false;
   bool _onboardingCompleted = false;
+  UserProfile? _currentUser;
+  List<Map<String, String>> _registeredAccounts = <Map<String, String>>[];
   ThemeMode _themeMode = ThemeMode.system;
   int _selectedTabIndex = 0;
 
@@ -52,6 +60,7 @@ class OpporController extends ChangeNotifier {
   DifficultyLevel? _exploreDifficulty;
   PartOfSpeech? _explorePos;
   PairSortOrder _sortOrder = PairSortOrder.alphabetical;
+  List<String> _recentSearches = <String>[];
 
   // Flashcard session preferences (passed when navigating from Home/Saved)
   FlashcardDeckFilter _flashcardDeckFilter = FlashcardDeckFilter.all;
@@ -61,6 +70,8 @@ class OpporController extends ChangeNotifier {
   // Getters
   bool get isInitialized => _isInitialized;
   bool get onboardingCompleted => _onboardingCompleted;
+  UserProfile? get currentUser => _currentUser;
+  bool get isAuthenticated => _currentUser != null;
   ThemeMode get themeMode => _themeMode;
   int get selectedTabIndex => _selectedTabIndex;
 
@@ -79,6 +90,7 @@ class OpporController extends ChangeNotifier {
   DifficultyLevel? get exploreDifficulty => _exploreDifficulty;
   PartOfSpeech? get explorePos => _explorePos;
   PairSortOrder get sortOrder => _sortOrder;
+  List<String> get recentSearches => List<String>.unmodifiable(_recentSearches);
 
   FlashcardDeckFilter get flashcardDeckFilter => _flashcardDeckFilter;
   WordCategory? get flashcardCategory => _flashcardCategory;
@@ -90,14 +102,36 @@ class OpporController extends ChangeNotifier {
       _exploreDifficulty != null ||
       _explorePos != null;
 
-  List<OppositePair> get filteredPairs => _filterUseCase(
+  List<OppositePair> get filteredPairs {
+    if (_searchQuery.trim().isNotEmpty) {
+      return smartSearchMatches.map((m) => m.pair).toList();
+    }
+    return _filterUseCase(
+      pairs: _allPairs,
+      category: _exploreCategory,
+      difficulty: _exploreDifficulty,
+      partOfSpeech: _explorePos,
+      sortOrder: _sortOrder,
+    );
+  }
+
+  /// Relevance-ranked smart search results for the active Explore query.
+  List<SearchMatch> get smartSearchMatches => _smartSearchUseCase(
         pairs: _allPairs,
-        query: _searchQuery,
+        rawQuery: _searchQuery,
         category: _exploreCategory,
         difficulty: _exploreDifficulty,
         partOfSpeech: _explorePos,
-        sortOrder: _sortOrder,
       );
+
+  /// Runs instant smart search for any arbitrary query (used by Home dropdown).
+  List<SearchMatch> instantSearch(String query, {int limit = 5}) {
+    final matches = _smartSearchUseCase(
+      pairs: _allPairs,
+      rawQuery: query,
+    );
+    return matches.take(limit).toList();
+  }
 
   List<OppositePair> get savedPairs => _filterUseCase(
         pairs: _allPairs,
@@ -150,6 +184,9 @@ class OpporController extends ChangeNotifier {
     final streak = await _repository.loadStreakState();
     final themePref = await _repository.loadThemePreference();
     final onboardingDone = await _repository.loadOnboardingCompleted();
+    final currentUser = await _repository.loadCurrentUser();
+    final accounts = await _repository.loadRegisteredAccounts();
+    final recents = await _repository.loadRecentSearches();
 
     final todayKey = formatDateKey(DateTime.now());
     final yesterdayKey =
@@ -176,8 +213,127 @@ class OpporController extends ChangeNotifier {
 
     _themeMode = _parseThemeMode(themePref);
     _onboardingCompleted = onboardingDone;
+    _currentUser = currentUser;
+    _registeredAccounts = accounts;
+    _recentSearches = recents;
     _isInitialized = true;
     notifyListeners();
+  }
+
+  // ── Authentication (offline-first local demo accounts) ───────────────────
+
+  /// Registers a new local learner account. Returns an error message on
+  /// conflict, or `null` when registration succeeds.
+  Future<String?> signUp({
+    required String name,
+    required String email,
+    required String password,
+  }) async {
+    final normalizedEmail = email.trim().toLowerCase();
+    final alreadyExists = _registeredAccounts.any(
+      (account) => account['email'] == normalizedEmail,
+    );
+    if (alreadyExists) {
+      return 'An account with this email already exists. Please sign in.';
+    }
+
+    final hash = FormValidators.hashForLocalDemo(
+      email: normalizedEmail,
+      password: password,
+    );
+    final now = DateTime.now();
+    final updatedAccounts = <Map<String, String>>[
+      ..._registeredAccounts,
+      <String, String>{
+        'name': name.trim(),
+        'email': normalizedEmail,
+        'passwordHash': hash,
+        'createdAt': now.toIso8601String(),
+      },
+    ];
+
+    final profile = UserProfile(
+      name: name.trim(),
+      email: normalizedEmail,
+      isGuest: false,
+      createdAt: now,
+    );
+
+    _registeredAccounts = updatedAccounts;
+    _currentUser = profile;
+    _onboardingCompleted = true;
+    notifyListeners();
+
+    await Future.wait(<Future<void>>[
+      _repository.saveRegisteredAccounts(updatedAccounts),
+      _repository.saveCurrentUser(profile),
+      _repository.saveOnboardingCompleted(true),
+    ]);
+    return null;
+  }
+
+  /// Authenticates against locally registered demo accounts. Returns an error
+  /// message when credentials do not match, or `null` on success.
+  Future<String?> signIn({
+    required String email,
+    required String password,
+  }) async {
+    final normalizedEmail = email.trim().toLowerCase();
+    Map<String, String>? matched;
+    for (final account in _registeredAccounts) {
+      if (account['email'] == normalizedEmail) {
+        matched = account;
+        break;
+      }
+    }
+
+    if (matched == null) {
+      return 'No account found for this email. Try creating an account first.';
+    }
+
+    final expectedHash = matched['passwordHash'] ?? '';
+    final providedHash = FormValidators.hashForLocalDemo(
+      email: normalizedEmail,
+      password: password,
+    );
+    if (providedHash != expectedHash) {
+      return 'Incorrect password. Please try again.';
+    }
+
+    final profile = UserProfile(
+      name: matched['name'] ?? 'Learner',
+      email: normalizedEmail,
+      isGuest: false,
+      createdAt: DateTime.tryParse(matched['createdAt'] ?? '') ?? DateTime.now(),
+    );
+
+    _currentUser = profile;
+    _onboardingCompleted = true;
+    notifyListeners();
+
+    await Future.wait(<Future<void>>[
+      _repository.saveCurrentUser(profile),
+      _repository.saveOnboardingCompleted(true),
+    ]);
+    return null;
+  }
+
+  Future<void> continueAsGuest() async {
+    final guest = UserProfile.guest();
+    _currentUser = guest;
+    _onboardingCompleted = true;
+    notifyListeners();
+
+    await Future.wait(<Future<void>>[
+      _repository.saveCurrentUser(guest),
+      _repository.saveOnboardingCompleted(true),
+    ]);
+  }
+
+  Future<void> signOut() async {
+    _currentUser = null;
+    notifyListeners();
+    await _repository.saveCurrentUser(null);
   }
 
   void completeOnboarding() {
@@ -208,6 +364,47 @@ class OpporController extends ChangeNotifier {
     _searchQuery = '';
     _selectedTabIndex = 1;
     notifyListeners();
+  }
+
+  void openExploreWithQuery(String query) {
+    final trimmed = query.trim();
+    _exploreCategory = null;
+    _exploreDifficulty = null;
+    _explorePos = null;
+    _searchQuery = trimmed;
+    if (trimmed.isNotEmpty) {
+      addRecentSearch(trimmed);
+    }
+    _selectedTabIndex = 1;
+    notifyListeners();
+  }
+
+  void addRecentSearch(String query) {
+    final trimmed = query.trim();
+    if (trimmed.length < 2) return;
+    _recentSearches = <String>[
+      trimmed,
+      ..._recentSearches.where(
+        (item) => item.toLowerCase() != trimmed.toLowerCase(),
+      ),
+    ].take(AppConstants.maxRecentSearches).toList();
+    notifyListeners();
+    unawaited(_repository.saveRecentSearches(_recentSearches));
+  }
+
+  void removeRecentSearch(String query) {
+    _recentSearches = _recentSearches
+        .where((item) => item.toLowerCase() != query.toLowerCase())
+        .toList();
+    notifyListeners();
+    unawaited(_repository.saveRecentSearches(_recentSearches));
+  }
+
+  void clearRecentSearches() {
+    if (_recentSearches.isEmpty) return;
+    _recentSearches = <String>[];
+    notifyListeners();
+    unawaited(_repository.saveRecentSearches(_recentSearches));
   }
 
   void openFlashcards({

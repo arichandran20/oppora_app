@@ -308,6 +308,70 @@ class _SettingsSheet extends StatelessWidget {
                     fontWeight: FontWeight.w800,
                   ),
                 ),
+                if (controller.currentUser != null) ...[
+                  const SizedBox(height: AppConstants.spaceMd),
+                  Container(
+                    padding: const EdgeInsets.all(AppConstants.spaceSm),
+                    decoration: BoxDecoration(
+                      color: oppor.wordContainer.withValues(alpha: 0.65),
+                      borderRadius:
+                          BorderRadius.circular(AppConstants.radiusMd),
+                      border: Border.all(
+                        color: oppor.wordAccent.withValues(alpha: 0.2),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 22,
+                          backgroundColor: oppor.wordAccent,
+                          foregroundColor: Colors.white,
+                          child: Text(
+                            controller.currentUser!.initials,
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                        const SizedBox(width: AppConstants.spaceSm),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                controller.currentUser!.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              Text(
+                                controller.currentUser!.isGuest
+                                    ? 'Guest session (offline)'
+                                    : controller.currentUser!.email,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.textTheme.bodySmall?.copyWith(
+                                  color: context.colors.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () {
+                            Navigator.of(context).pop();
+                            controller.signOut();
+                          },
+                          child: Text(
+                            controller.currentUser!.isGuest
+                                ? 'Sign In'
+                                : 'Sign Out',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: AppConstants.spaceMd),
                 Text(
                   'Appearance',
@@ -369,6 +433,20 @@ class _SettingsSheet extends StatelessWidget {
                   onChanged: (val) => controller.setDailyGoal(val.round()),
                 ),
                 const Divider(height: 24),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    Icons.waving_hand_outlined,
+                    color: oppor.wordAccent,
+                  ),
+                  title: const Text('Replay Welcome Tour'),
+                  subtitle: const Text('View the 3-step learning introduction'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    controller.replayOnboarding();
+                  },
+                ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.info_outline_rounded, color: oppor.wordAccent),

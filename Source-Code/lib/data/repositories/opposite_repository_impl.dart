@@ -1,6 +1,7 @@
 import '../../core/constants/app_constants.dart';
 import '../../domain/entities/opposite_pair.dart';
 import '../../domain/entities/quiz_result.dart';
+import '../../domain/entities/user_profile.dart';
 import '../../domain/repositories/opposite_repository.dart';
 import '../datasources/opposite_words_local_data.dart';
 import '../datasources/preferences_local_storage.dart';
@@ -71,6 +72,28 @@ class OppositeRepositoryImpl implements OppositeRepository {
   @override
   Future<void> saveOnboardingCompleted(bool completed) =>
       _storage.saveOnboardingCompleted(completed);
+
+  @override
+  Future<UserProfile?> loadCurrentUser() => _storage.loadCurrentUser();
+
+  @override
+  Future<void> saveCurrentUser(UserProfile? user) =>
+      _storage.saveCurrentUser(user);
+
+  @override
+  Future<List<Map<String, String>>> loadRegisteredAccounts() =>
+      _storage.loadRegisteredAccounts();
+
+  @override
+  Future<void> saveRegisteredAccounts(List<Map<String, String>> accounts) =>
+      _storage.saveRegisteredAccounts(accounts);
+
+  @override
+  Future<List<String>> loadRecentSearches() => _storage.loadRecentSearches();
+
+  @override
+  Future<void> saveRecentSearches(List<String> queries) =>
+      _storage.saveRecentSearches(queries);
 
   @override
   Future<void> clearAllProgress() => _storage.clearAllProgress();

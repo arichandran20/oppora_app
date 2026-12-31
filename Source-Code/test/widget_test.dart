@@ -3,6 +3,7 @@ import 'package:oppor/app.dart';
 import 'package:oppor/data/datasources/opposite_words_local_data.dart';
 import 'package:oppor/domain/entities/opposite_pair.dart';
 import 'package:oppor/domain/entities/quiz_result.dart';
+import 'package:oppor/domain/entities/user_profile.dart';
 import 'package:oppor/domain/repositories/opposite_repository.dart';
 import 'package:oppor/presentation/controllers/oppor_controller.dart';
 
@@ -15,6 +16,10 @@ class _InMemoryOppositeRepository implements OppositeRepository {
   String _lastDate = '';
   int _streakDays = 0;
   String _theme = 'system';
+  bool _onboardingCompleted = false;
+  UserProfile? _currentUser;
+  List<Map<String, String>> _registeredAccounts = <Map<String, String>>[];
+  List<String> _recentSearches = <String>[];
 
   @override
   List<OppositePair> getAllPairs() => kOppositePairsDataset;
@@ -82,6 +87,42 @@ class _InMemoryOppositeRepository implements OppositeRepository {
   }
 
   @override
+  Future<bool> loadOnboardingCompleted() async => _onboardingCompleted;
+
+  @override
+  Future<void> saveOnboardingCompleted(bool completed) async {
+    _onboardingCompleted = completed;
+  }
+
+  @override
+  Future<UserProfile?> loadCurrentUser() async => _currentUser;
+
+  @override
+  Future<void> saveCurrentUser(UserProfile? user) async {
+    _currentUser = user;
+  }
+
+  @override
+  Future<List<Map<String, String>>> loadRegisteredAccounts() async =>
+      List<Map<String, String>>.of(_registeredAccounts);
+
+  @override
+  Future<void> saveRegisteredAccounts(
+    List<Map<String, String>> accounts,
+  ) async {
+    _registeredAccounts = List<Map<String, String>>.of(accounts);
+  }
+
+  @override
+  Future<List<String>> loadRecentSearches() async =>
+      List<String>.of(_recentSearches);
+
+  @override
+  Future<void> saveRecentSearches(List<String> queries) async {
+    _recentSearches = List<String>.of(queries);
+  }
+
+  @override
   Future<void> clearAllProgress() async {
     _saved.clear();
     _mastered.clear();
@@ -93,7 +134,7 @@ class _InMemoryOppositeRepository implements OppositeRepository {
 }
 
 void main() {
-  testWidgets('Splash screen displays Oppora branding and transitions to app',
+  testWidgets('Splash screen displays Oppora branding and transitions to onboarding',
       (tester) async {
     final controller =
         OpporController(repository: _InMemoryOppositeRepository());
@@ -107,10 +148,79 @@ void main() {
     expect(find.text('Tap anywhere to continue'), findsOneWidget);
 
     await tester.tap(find.text('OPPOR'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 650));
+
+    expect(find.text('01  •  LEARN'), findsOneWidget);
+    expect(find.text('Skip'), findsOneWidget);
+  });
+
+  testWidgets('Onboarding walks through Learn, Practise, and Master screens',
+      (tester) async {
+    final controller =
+        OpporController(repository: _InMemoryOppositeRepository());
+    await controller.initialize();
+
+    await tester.pumpWidget(OpporApp(controller: controller, showSplash: false));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // Page 1: Learn
+    expect(find.text('01  •  LEARN'), findsOneWidget);
+    expect(find.text('Learn with Clear\nExamples & Context'), findsOneWidget);
+
+    await tester.tap(find.text('Next'));
+    await tester.pump(const Duration(milliseconds: 500));
+
+    // Page 2: Practise
+    expect(find.text('02  •  PRACTISE'), findsOneWidget);
+    expect(find.text('Practise Actively\nThrough Play'), findsOneWidget);
+
+    await tester.tap(find.text('Next'));
+    await tester.pump(const Duration(milliseconds: 500));
+
+    // Page 3: Master
+    expect(find.text('03  •  MASTER'), findsOneWidget);
+    expect(find.text('Master Opposites\n& Track Progress'), findsOneWidget);
+
+    await tester.tap(find.text('Start Learning'));
     await tester.pumpAndSettle();
 
+    expect(controller.onboardingCompleted, isTrue);
+    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.text('Continue as Guest'), findsOneWidget);
+  });
+
+  testWidgets('Auth screen validates forms and allows guest sign-in',
+      (tester) async {
+    final controller =
+        OpporController(repository: _InMemoryOppositeRepository());
+    await controller.initialize();
+
+    await tester.pumpWidget(
+      OpporApp(
+        controller: controller,
+        showSplash: false,
+        showOnboarding: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Empty submit triggers validation errors
+    await tester.tap(find.text('Sign In').last);
+    await tester.pump();
+    expect(find.text('Please enter your email address'), findsOneWidget);
+    expect(find.text('Please enter your password'), findsOneWidget);
+
+    // Switch to Sign Up form
+    await tester.tap(find.text('Sign Up'));
+    await tester.pumpAndSettle();
+    expect(find.text('Create your account'), findsOneWidget);
+
+    // Continue as Guest enters main app
+    await tester.tap(find.text('Continue as Guest'));
+    await tester.pumpAndSettle();
+    expect(controller.isAuthenticated, isTrue);
     expect(find.text('Home'), findsOneWidget);
-    expect(find.text('Explore'), findsOneWidget);
   });
 
   testWidgets('OPPOR app shell renders navigation and switches tabs',
@@ -120,11 +230,19 @@ void main() {
     await controller.initialize();
 
     await tester.pumpWidget(
-      OpporApp(controller: controller, showSplash: false),
+      OpporApp(
+        controller: controller,
+        showSplash: false,
+        showOnboarding: false,
+        showAuth: false,
+      ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('OPPOR'), findsOneWidget);
+    expect(find.textContaining('OPPOR'), findsOneWidget);
+    expect(find.text('Daily Word Pair'), findsOneWidget);
+    expect(find.text('Quick Actions'), findsOneWidget);
+    expect(find.text('Categories'), findsOneWidget);
     expect(find.text('Home'), findsOneWidget);
     expect(find.text('Explore'), findsOneWidget);
     expect(find.text('Flashcards'), findsWidgets);
@@ -133,7 +251,7 @@ void main() {
 
     await tester.tap(find.text('Explore'));
     await tester.pumpAndSettle();
-    expect(find.text('Explore Opposites'), findsOneWidget);
+    expect(find.text('Smart Search'), findsOneWidget);
 
     await tester.tap(find.text('Quiz'));
     await tester.pumpAndSettle();
@@ -153,7 +271,12 @@ void main() {
 
     controller.toggleSaved('ev_01');
     await tester.pumpWidget(
-      OpporApp(controller: controller, showSplash: false),
+      OpporApp(
+        controller: controller,
+        showSplash: false,
+        showOnboarding: false,
+        showAuth: false,
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -163,5 +286,73 @@ void main() {
     expect(find.text('Saved (1)'), findsOneWidget);
     expect(find.text('Hot'), findsOneWidget);
     expect(find.text('Cold'), findsOneWidget);
+  });
+
+  testWidgets('Smart Search shows instant opposite banner for natural queries',
+      (tester) async {
+    final controller =
+        OpporController(repository: _InMemoryOppositeRepository());
+    await controller.initialize();
+    controller.setTab(1);
+
+    await tester.pumpWidget(
+      OpporApp(
+        controller: controller,
+        showSplash: false,
+        showOnboarding: false,
+        showAuth: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    controller.setSearchQuery('opposite of calm');
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('INSTANT OPPOSITE'),
+      findsOneWidget,
+    );
+    expect(find.text('Calm'), findsWidgets);
+    expect(find.text('Anxious'), findsWidgets);
+  });
+
+  testWidgets('Flashcards flip smoothly, show hint, and grade with undo',
+      (tester) async {
+    final controller =
+        OpporController(repository: _InMemoryOppositeRepository());
+    await controller.initialize();
+    controller.setTab(2);
+
+    await tester.pumpWidget(
+      OpporApp(
+        controller: controller,
+        showSplash: false,
+        showOnboarding: false,
+        showAuth: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Card 1 of 60'), findsOneWidget);
+    expect(find.text('Reveal Opposite'), findsOneWidget);
+
+    // Flip the card
+    await tester.tap(find.text('Reveal Opposite'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Got It!'), findsOneWidget);
+    expect(find.text('Still Learning'), findsOneWidget);
+
+    // Grade as Got It! and advance
+    await tester.tap(find.text('Got It!'));
+    await tester.pumpAndSettle();
+    expect(find.text('Card 2 of 60'), findsOneWidget);
+    expect(controller.stats.masteredCount, 1);
+
+    // Undo restores Card 1
+    await tester.tap(find.byTooltip('Undo last card'));
+    await tester.pumpAndSettle();
+    expect(find.text('Card 1 of 60'), findsOneWidget);
+    expect(controller.stats.masteredCount, 0);
   });
 }
