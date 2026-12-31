@@ -1,6 +1,8 @@
 import '../../core/constants/app_constants.dart';
+import '../../domain/entities/custom_question.dart';
 import '../../domain/entities/opposite_pair.dart';
 import '../../domain/entities/quiz_result.dart';
+import '../../domain/entities/reminder_settings.dart';
 import '../../domain/entities/study_history_entry.dart';
 import '../../domain/entities/user_profile.dart';
 import '../../domain/repositories/opposite_repository.dart';
@@ -68,6 +70,14 @@ class OppositeRepositoryImpl implements OppositeRepository {
       _storage.saveThemePreference(mode);
 
   @override
+  Future<String> loadColorPalettePreference() =>
+      _storage.loadColorPalettePreference();
+
+  @override
+  Future<void> saveColorPalettePreference(String paletteId) =>
+      _storage.saveColorPalettePreference(paletteId);
+
+  @override
   Future<bool> loadOnboardingCompleted() => _storage.loadOnboardingCompleted();
 
   @override
@@ -103,6 +113,57 @@ class OppositeRepositoryImpl implements OppositeRepository {
   @override
   Future<void> saveStudyHistory(List<StudyHistoryEntry> entries) =>
       _storage.saveStudyHistory(entries);
+
+  @override
+  Future<ReminderSettings> loadReminderSettings() =>
+      _storage.loadReminderSettings();
+
+  @override
+  Future<void> saveReminderSettings(ReminderSettings settings) =>
+      _storage.saveReminderSettings(settings);
+
+  @override
+  Future<List<OppositePair>> loadCustomPairs() => _storage.loadCustomPairs();
+
+  @override
+  Future<void> saveCustomPairs(List<OppositePair> pairs) =>
+      _storage.saveCustomPairs(pairs);
+
+  @override
+  Future<Set<String>> loadDeletedPairIds() =>
+      _storage.loadStringSet(AppConstants.keyDeletedPairIds);
+
+  @override
+  Future<void> saveDeletedPairIds(Set<String> ids) =>
+      _storage.saveStringSet(AppConstants.keyDeletedPairIds, ids);
+
+  @override
+  Future<List<CustomQuestion>> loadCustomQuestions() =>
+      _storage.loadCustomQuestions();
+
+  @override
+  Future<void> saveCustomQuestions(List<CustomQuestion> questions) =>
+      _storage.saveCustomQuestions(questions);
+
+  @override
+  Future<String?> loadPinnedDailyPairId() => _storage.loadPinnedDailyPairId();
+
+  @override
+  Future<void> savePinnedDailyPairId(String? pairId) =>
+      _storage.savePinnedDailyPairId(pairId);
+
+  @override
+  Future<List<String>> loadCustomQuotes() => _storage.loadCustomQuotes();
+
+  @override
+  Future<void> saveCustomQuotes(List<String> quotes) =>
+      _storage.saveCustomQuotes(quotes);
+
+  @override
+  Future<String> exportDatabaseJson() => _storage.exportDatabaseJson();
+
+  @override
+  Future<int> getDbSchemaVersion() => _storage.getDbSchemaVersion();
 
   @override
   Future<void> clearAllProgress() => _storage.clearAllProgress();

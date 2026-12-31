@@ -3,11 +3,19 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../domain/entities/custom_question.dart';
+import '../../domain/entities/opposite_pair.dart';
 import '../../domain/entities/quiz_result.dart';
+import '../../domain/entities/reminder_settings.dart';
 import '../../domain/entities/study_history_entry.dart';
 import '../../domain/entities/user_profile.dart';
 
-/// Offline key-value storage wrapper around [SharedPreferences].
+/// Cross-platform offline local database layer backed by [SharedPreferences].
+///
+/// Organizes all learning records into versioned JSON tables (pairs, custom
+/// questions, saved/mastered sets, study history, quiz results, reminders,
+/// user profiles, and theme preferences) so OPPOR works 100% without internet
+/// on Android, Web, Windows, iOS, and headless tests.
 class PreferencesLocalStorage {
   PreferencesLocalStorage(this._prefs);
 
@@ -15,7 +23,24 @@ class PreferencesLocalStorage {
 
   static Future<PreferencesLocalStorage> create() async {
     final prefs = await SharedPreferences.getInstance();
-    return PreferencesLocalStorage(prefs);
+    final storage = PreferencesLocalStorage(prefs);
+    await storage._runMigrationsIfNeeded();
+    return storage;
+  }
+
+  Future<void> _runMigrationsIfNeeded() async {
+    final version = _prefs.getInt(AppConstants.keyDbSchemaVersion) ?? 0;
+    if (version < AppConstants.localDbSchemaVersion) {
+      await _prefs.setInt(
+        AppConstants.keyDbSchemaVersion,
+        AppConstants.localDbSchemaVersion,
+      );
+    }
+  }
+
+  Future<int> getDbSchemaVersion() async {
+    return _prefs.getInt(AppConstants.keyDbSchemaVersion) ??
+        AppConstants.localDbSchemaVersion;
   }
 
   Future<Set<String>> loadStringSet(String key) async {
@@ -87,6 +112,14 @@ class PreferencesLocalStorage {
 
   Future<void> saveThemePreference(String mode) async {
     await _prefs.setString(AppConstants.keyThemeMode, mode);
+  }
+
+  Future<String> loadColorPalettePreference() async {
+    return _prefs.getString(AppConstants.keyColorPalette) ?? 'indigo';
+  }
+
+  Future<void> saveColorPalettePreference(String paletteId) async {
+    await _prefs.setString(AppConstants.keyColorPalette, paletteId);
   }
 
   Future<bool> loadOnboardingCompleted() async {
@@ -177,6 +210,116 @@ class PreferencesLocalStorage {
         .map((entry) => jsonEncode(entry.toJson()))
         .toList();
     await _prefs.setStringList(AppConstants.keyStudyHistory, encoded);
+  }
+
+  Future<ReminderSettings> loadReminderSettings() async {
+    final raw = _prefs.getString(AppConstants.keyReminderSettings);
+    if (raw == null || raw.isEmpty) return const ReminderSettings();
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      return ReminderSettings.fromJson(decoded);
+    } catch (_) {
+      return const ReminderSettings();
+    }
+  }
+
+  Future<void> saveReminderSettings(ReminderSettings settings) async {
+    await _prefs.setString(
+      AppConstants.keyReminderSettings,
+      jsonEncode(settings.toJson()),
+    );
+  }
+
+  Future<List<OppositePair>> loadCustomPairs() async {
+    final rawList = _prefs.getStringList(AppConstants.keyCustomPairs);
+    if (rawList == null) return <OppositePair>[];
+
+    final pairs = <OppositePair>[];
+    for (final raw in rawList) {
+      try {
+        final decoded = jsonDecode(raw) as Map<String, dynamic>;
+        pairs.add(OppositePair.fromJson(decoded));
+      } catch (_) {
+        // Ignore malformed entries gracefully.
+      }
+    }
+    return pairs;
+  }
+
+  Future<void> saveCustomPairs(List<OppositePair> pairs) async {
+    final encoded = pairs.map((pair) => jsonEncode(pair.toJson())).toList();
+    await _prefs.setStringList(AppConstants.keyCustomPairs, encoded);
+  }
+
+  Future<List<CustomQuestion>> loadCustomQuestions() async {
+    final rawList = _prefs.getStringList(AppConstants.keyCustomQuestions);
+    if (rawList == null) return <CustomQuestion>[];
+
+    final questions = <CustomQuestion>[];
+    for (final raw in rawList) {
+      try {
+        final decoded = jsonDecode(raw) as Map<String, dynamic>;
+        questions.add(CustomQuestion.fromJson(decoded));
+      } catch (_) {
+        // Ignore malformed entries gracefully.
+      }
+    }
+    return questions;
+  }
+
+  Future<void> saveCustomQuestions(List<CustomQuestion> questions) async {
+    final encoded = questions.map((q) => jsonEncode(q.toJson())).toList();
+    await _prefs.setStringList(AppConstants.keyCustomQuestions, encoded);
+  }
+
+  Future<String?> loadPinnedDailyPairId() async {
+    final raw = _prefs.getString(AppConstants.keyPinnedDailyPairId);
+    return (raw == null || raw.isEmpty) ? null : raw;
+  }
+
+  Future<void> savePinnedDailyPairId(String? pairId) async {
+    if (pairId == null || pairId.isEmpty) {
+      await _prefs.remove(AppConstants.keyPinnedDailyPairId);
+    } else {
+      await _prefs.setString(AppConstants.keyPinnedDailyPairId, pairId);
+    }
+  }
+
+  Future<List<String>> loadCustomQuotes() async {
+    return _prefs.getStringList(AppConstants.keyCustomQuotes) ?? <String>[];
+  }
+
+  Future<void> saveCustomQuotes(List<String> quotes) async {
+    await _prefs.setStringList(AppConstants.keyCustomQuotes, quotes);
+  }
+
+  Future<String> exportDatabaseJson() async {
+    final snapshot = <String, dynamic>{
+      'app': AppConstants.appName,
+      'schemaVersion': await getDbSchemaVersion(),
+      'exportedAt': DateTime.now().toIso8601String(),
+      'savedIds': _prefs.getStringList(AppConstants.keySavedIds) ?? <String>[],
+      'masteredIds':
+          _prefs.getStringList(AppConstants.keyMasteredIds) ?? <String>[],
+      'dailyGoal': await loadDailyGoal(),
+      'streak': (await loadStreakState()).streakDays,
+      'quizHistoryCount':
+          (_prefs.getStringList(AppConstants.keyQuizHistory) ?? <String>[])
+              .length,
+      'studyHistoryCount':
+          (_prefs.getStringList(AppConstants.keyStudyHistory) ?? <String>[])
+              .length,
+      'customPairs': (await loadCustomPairs()).map((e) => e.toJson()).toList(),
+      'deletedPairIds':
+          _prefs.getStringList(AppConstants.keyDeletedPairIds) ?? <String>[],
+      'customQuestions':
+          (await loadCustomQuestions()).map((e) => e.toJson()).toList(),
+      'pinnedDailyPairId': await loadPinnedDailyPairId(),
+      'reminderSettings': (await loadReminderSettings()).toJson(),
+      'colorPalette': await loadColorPalettePreference(),
+      'themeMode': await loadThemePreference(),
+    };
+    return const JsonEncoder.withIndent('  ').convert(snapshot);
   }
 
   Future<void> clearAllProgress() async {

@@ -9,6 +9,7 @@ import '../../domain/entities/study_history_entry.dart';
 import '../../domain/entities/word_enums.dart';
 import '../controllers/oppor_controller.dart';
 import '../widgets/adaptive_scaffold.dart';
+import '../widgets/app_motion.dart';
 import '../widgets/category_chip_bar.dart';
 import '../widgets/difficulty_badge.dart';
 import '../widgets/progress_ring.dart';
@@ -20,7 +21,7 @@ Future<void> showWordScrambleScreen({
   DifficultyLevel? initialDifficulty,
 }) {
   return Navigator.of(context).push<void>(
-    MaterialPageRoute<void>(
+    OpporPageRoute<void>(
       builder: (_) => WordScrambleScreen(
         controller: controller,
         initialCategory: initialCategory,

@@ -2,9 +2,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oppor/app.dart';
 import 'package:oppor/core/services/speech_service.dart';
+import 'package:oppor/core/theme/app_theme.dart';
 import 'package:oppor/data/datasources/opposite_words_local_data.dart';
+import 'package:oppor/domain/entities/custom_question.dart';
 import 'package:oppor/domain/entities/opposite_pair.dart';
 import 'package:oppor/domain/entities/quiz_result.dart';
+import 'package:oppor/domain/entities/reminder_settings.dart';
 import 'package:oppor/domain/entities/study_history_entry.dart';
 import 'package:oppor/domain/entities/user_profile.dart';
 import 'package:oppor/domain/entities/word_enums.dart';
@@ -45,11 +48,18 @@ class _InMemoryOppositeRepository implements OppositeRepository {
   String _lastDate = '';
   int _streakDays = 0;
   String _theme = 'system';
+  String _palette = 'indigo';
   bool _onboardingCompleted = false;
   UserProfile? _currentUser;
   List<Map<String, String>> _registeredAccounts = <Map<String, String>>[];
   List<String> _recentSearches = <String>[];
   List<StudyHistoryEntry> _studyHistory = <StudyHistoryEntry>[];
+  ReminderSettings _reminderSettings = const ReminderSettings();
+  List<OppositePair> _customPairs = <OppositePair>[];
+  Set<String> _deletedPairIds = <String>{};
+  List<CustomQuestion> _customQuestions = <CustomQuestion>[];
+  String? _pinnedDailyPairId;
+  List<String> _customQuotes = <String>[];
 
   @override
   List<OppositePair> getAllPairs() => kOppositePairsDataset;
@@ -117,6 +127,14 @@ class _InMemoryOppositeRepository implements OppositeRepository {
   }
 
   @override
+  Future<String> loadColorPalettePreference() async => _palette;
+
+  @override
+  Future<void> saveColorPalettePreference(String paletteId) async {
+    _palette = paletteId;
+  }
+
+  @override
   Future<bool> loadOnboardingCompleted() async => _onboardingCompleted;
 
   @override
@@ -160,6 +178,64 @@ class _InMemoryOppositeRepository implements OppositeRepository {
   Future<void> saveStudyHistory(List<StudyHistoryEntry> entries) async {
     _studyHistory = List<StudyHistoryEntry>.of(entries);
   }
+
+  @override
+  Future<ReminderSettings> loadReminderSettings() async => _reminderSettings;
+
+  @override
+  Future<void> saveReminderSettings(ReminderSettings settings) async {
+    _reminderSettings = settings;
+  }
+
+  @override
+  Future<List<OppositePair>> loadCustomPairs() async =>
+      List<OppositePair>.of(_customPairs);
+
+  @override
+  Future<void> saveCustomPairs(List<OppositePair> pairs) async {
+    _customPairs = List<OppositePair>.of(pairs);
+  }
+
+  @override
+  Future<Set<String>> loadDeletedPairIds() async =>
+      Set<String>.of(_deletedPairIds);
+
+  @override
+  Future<void> saveDeletedPairIds(Set<String> ids) async {
+    _deletedPairIds = Set<String>.of(ids);
+  }
+
+  @override
+  Future<List<CustomQuestion>> loadCustomQuestions() async =>
+      List<CustomQuestion>.of(_customQuestions);
+
+  @override
+  Future<void> saveCustomQuestions(List<CustomQuestion> questions) async {
+    _customQuestions = List<CustomQuestion>.of(questions);
+  }
+
+  @override
+  Future<String?> loadPinnedDailyPairId() async => _pinnedDailyPairId;
+
+  @override
+  Future<void> savePinnedDailyPairId(String? pairId) async {
+    _pinnedDailyPairId = pairId;
+  }
+
+  @override
+  Future<List<String>> loadCustomQuotes() async =>
+      List<String>.of(_customQuotes);
+
+  @override
+  Future<void> saveCustomQuotes(List<String> quotes) async {
+    _customQuotes = List<String>.of(quotes);
+  }
+
+  @override
+  Future<String> exportDatabaseJson() async => '{}';
+
+  @override
+  Future<int> getDbSchemaVersion() async => 2;
 
   @override
   Future<void> clearAllProgress() async {
@@ -989,5 +1065,54 @@ void main() {
 
     // Flush delayed timers inside speakText/snackbar cleanly.
     await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('Profile shows achievements, themes, reminders, Leaderboard & Admin',
+      (tester) async {
+    final controller =
+        OpporController(repository: _InMemoryOppositeRepository());
+    await controller.initialize();
+    await controller.continueAsGuest();
+
+    await tester.pumpWidget(
+      OpporApp(
+        controller: controller,
+        showSplash: false,
+        showOnboarding: false,
+        showAuth: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Open Profile from Home header avatar
+    await tester.tap(find.byTooltip('Open profile, themes & achievements'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Profile & Settings'), findsOneWidget);
+    expect(find.text('Achievements'), findsOneWidget);
+    expect(find.text('Appearance & Color Themes'), findsOneWidget);
+    expect(find.text('Daily Reminders & Motivation'), findsOneWidget);
+    expect(find.text('Offline Local Database'), findsOneWidget);
+
+    // Switch color theme palette
+    await tester.tap(find.text('Emerald Grove'));
+    await tester.pumpAndSettle();
+    expect(controller.colorPalette, AppColorPalette.emerald);
+
+    // Open Leaderboard
+    await tester.tap(find.text('Leaderboard'));
+    await tester.pumpAndSettle();
+    expect(find.text('All Rankings'), findsOneWidget);
+    expect(find.text('YOU'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // Open Admin Dashboard
+    await tester.tap(find.text('Admin CMS'));
+    await tester.pumpAndSettle();
+    expect(find.text('Admin Dashboard'), findsOneWidget);
+    expect(find.text('Words (72)'), findsOneWidget);
+    expect(find.text('Content & DB'), findsOneWidget);
   });
 }

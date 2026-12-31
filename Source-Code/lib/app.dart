@@ -139,8 +139,14 @@ class _OpporAppState extends State<OpporApp> {
         return MaterialApp(
           title: AppConstants.appName,
           debugShowCheckedModeBanner: false,
-          theme: AppTheme.light,
-          darkTheme: AppTheme.dark,
+          theme: AppTheme.build(
+            palette: controller.colorPalette,
+            brightness: Brightness.light,
+          ),
+          darkTheme: AppTheme.build(
+            palette: controller.colorPalette,
+            brightness: Brightness.dark,
+          ),
           themeMode: controller.themeMode,
           home: AnimatedSwitcher(
             duration: const Duration(milliseconds: 520),

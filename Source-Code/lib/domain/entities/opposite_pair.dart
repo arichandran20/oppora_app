@@ -74,6 +74,53 @@ class OppositePair {
     );
   }
 
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'id': id,
+      'word': word,
+      'opposite': opposite,
+      'wordPhonetic': wordPhonetic,
+      'oppositePhonetic': oppositePhonetic,
+      'partOfSpeech': partOfSpeech.id,
+      'category': category.id,
+      'difficulty': difficulty.id,
+      'wordDefinition': wordDefinition,
+      'oppositeDefinition': oppositeDefinition,
+      'wordExample': wordExample,
+      'oppositeExample': oppositeExample,
+      'usageTip': usageTip,
+      'wordSynonyms': wordSynonyms,
+      'oppositeSynonyms': oppositeSynonyms,
+    };
+  }
+
+  factory OppositePair.fromJson(Map<String, dynamic> json) {
+    List<String> toStringList(dynamic raw) {
+      if (raw is List) {
+        return raw.map((e) => e.toString().trim()).where((s) => s.isNotEmpty).toList();
+      }
+      return const <String>[];
+    }
+
+    return OppositePair(
+      id: json['id'] as String? ?? '',
+      word: json['word'] as String? ?? '',
+      opposite: json['opposite'] as String? ?? '',
+      wordPhonetic: json['wordPhonetic'] as String? ?? '',
+      oppositePhonetic: json['oppositePhonetic'] as String? ?? '',
+      partOfSpeech: PartOfSpeech.fromId(json['partOfSpeech'] as String? ?? 'adjective'),
+      category: WordCategory.fromId(json['category'] as String? ?? 'everyday'),
+      difficulty: DifficultyLevel.fromId(json['difficulty'] as String? ?? 'beginner'),
+      wordDefinition: json['wordDefinition'] as String? ?? '',
+      oppositeDefinition: json['oppositeDefinition'] as String? ?? '',
+      wordExample: json['wordExample'] as String? ?? '',
+      oppositeExample: json['oppositeExample'] as String? ?? '',
+      usageTip: json['usageTip'] as String? ?? '',
+      wordSynonyms: toStringList(json['wordSynonyms']),
+      oppositeSynonyms: toStringList(json['oppositeSynonyms']),
+    );
+  }
+
   @override
   bool operator ==(Object other) =>
       identical(this, other) || (other is OppositePair && other.id == id);

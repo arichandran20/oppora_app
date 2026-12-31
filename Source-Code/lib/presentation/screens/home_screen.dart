@@ -9,6 +9,7 @@ import '../../domain/entities/word_enums.dart';
 import '../../domain/usecases/smart_search_pairs.dart';
 import '../controllers/oppor_controller.dart';
 import '../widgets/adaptive_scaffold.dart';
+import '../widgets/app_motion.dart';
 import '../widgets/category_visuals.dart';
 import '../widgets/difficulty_badge.dart';
 import '../widgets/metric_tile.dart';
@@ -16,7 +17,9 @@ import '../widgets/progress_ring.dart';
 import '../widgets/section_header.dart';
 import '../widgets/word_comparison_banner.dart';
 import 'fill_blanks_screen.dart';
+import 'leaderboard_screen.dart';
 import 'match_game_screen.dart';
+import 'profile_screen.dart';
 import 'splash_screen.dart';
 import 'word_detail_screen.dart';
 import 'word_scramble_screen.dart';
@@ -138,29 +141,29 @@ class _HomeScreenState extends State<HomeScreen> {
                   onPressed: controller.cycleThemeMode,
                   icon: Icon(_themeIcon(controller.themeMode), size: 20),
                 ),
-                if (user != null) ...[
-                  const SizedBox(width: 6),
-                  InkWell(
-                    onTap: controller.openSavedTab,
-                    borderRadius:
-                        BorderRadius.circular(AppConstants.radiusPill),
-                    child: Tooltip(
-                      message: 'Open profile & library',
-                      child: CircleAvatar(
-                        radius: 20,
-                        backgroundColor: oppor.wordContainer,
-                        foregroundColor: oppor.wordAccent,
-                        child: Text(
-                          user.initials,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 13,
-                          ),
+                const SizedBox(width: 6),
+                InkWell(
+                  onTap: () => showProfileScreen(
+                    context: context,
+                    controller: controller,
+                  ),
+                  borderRadius: BorderRadius.circular(AppConstants.radiusPill),
+                  child: Tooltip(
+                    message: 'Open profile, themes & achievements',
+                    child: CircleAvatar(
+                      radius: 20,
+                      backgroundColor: oppor.wordContainer,
+                      foregroundColor: oppor.wordAccent,
+                      child: Text(
+                        user?.initials ?? 'OP',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13,
                         ),
                       ),
                     ),
                   ),
-                ],
+                ),
               ],
             ),
             const SizedBox(height: AppConstants.spaceLg),
@@ -174,6 +177,76 @@ class _HomeScreenState extends State<HomeScreen> {
               onSubmit: _submitSearch,
               onPickTrending: _submitSearch,
             ),
+
+            // ── 2.5 Daily Motivational Nudge / Streak Guard ──────────────
+            if (controller.reminderSettings.motivationalEnabled) ...[
+              const SizedBox(height: AppConstants.spaceMd),
+              Card(
+                color: stats.isDailyGoalReached
+                    ? oppor.successContainer.withValues(alpha: 0.55)
+                    : oppor.wordContainer.withValues(alpha: 0.48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppConstants.radiusLg),
+                  side: BorderSide(
+                    color: (stats.isDailyGoalReached
+                            ? oppor.success
+                            : oppor.wordAccent)
+                        .withValues(alpha: 0.25),
+                  ),
+                ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(AppConstants.radiusLg),
+                  onTap: () => showLeaderboardScreen(
+                    context: context,
+                    controller: controller,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppConstants.spaceMd,
+                      vertical: 12,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          stats.isDailyGoalReached
+                              ? Icons.celebration_rounded
+                              : Icons.notifications_active_outlined,
+                          size: 20,
+                          color: stats.isDailyGoalReached
+                              ? oppor.success
+                              : oppor.wordAccent,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                controller.todayMotivationQuote,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.textTheme.bodySmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              if (controller.reminderSettings.enabled)
+                                Text(
+                                  'Daily reminder: ${controller.reminderSettings.formattedTime}  •  Tap for Leaderboard',
+                                  style: context.textTheme.labelSmall?.copyWith(
+                                    color: context.colors.onSurfaceVariant,
+                                    fontSize: 10,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right_rounded, size: 18),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: AppConstants.spaceLg),
 
             // ── 3. Progress Hero Card ────────────────────────────────────

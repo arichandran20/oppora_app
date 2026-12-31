@@ -4,11 +4,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/services/speech_service.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/utils/form_validators.dart';
 import '../../core/utils/text_highlight.dart';
+import '../../domain/entities/achievement.dart';
+import '../../domain/entities/custom_question.dart';
 import '../../domain/entities/opposite_pair.dart';
 import '../../domain/entities/quiz_question.dart';
 import '../../domain/entities/quiz_result.dart';
+import '../../domain/entities/reminder_settings.dart';
 import '../../domain/entities/study_history_entry.dart';
 import '../../domain/entities/study_stats.dart';
 import '../../domain/entities/user_profile.dart';
@@ -34,14 +38,24 @@ class OpporController extends ChangeNotifier {
         _generateQuizUseCase = generateQuizUseCase,
         _smartSearchUseCase = smartSearchUseCase,
         _speechService = speechService ?? FlutterTtsSpeechService(),
-        _allPairs = repository.getAllPairs();
+        _basePairs = List<OppositePair>.of(repository.getAllPairs()),
+        _allPairs = List<OppositePair>.of(repository.getAllPairs());
 
   final OppositeRepository _repository;
   final FilterOppositePairs _filterUseCase;
   final GenerateQuiz _generateQuizUseCase;
   final SmartSearchPairs _smartSearchUseCase;
   final SpeechService _speechService;
-  final List<OppositePair> _allPairs;
+  final List<OppositePair> _basePairs;
+  List<OppositePair> _allPairs;
+
+  // Admin / Local DB CMS tables
+  List<OppositePair> _customPairs = <OppositePair>[];
+  Set<String> _deletedPairIds = <String>{};
+  List<CustomQuestion> _customQuestions = <CustomQuestion>[];
+  String? _pinnedDailyPairId;
+  List<String> _customQuotes = <String>[];
+  int _dbSchemaVersion = AppConstants.localDbSchemaVersion;
 
   SpeechAccent _speechAccent = SpeechAccent.us;
   String? _currentlySpeakingText;
@@ -51,6 +65,8 @@ class OpporController extends ChangeNotifier {
   UserProfile? _currentUser;
   List<Map<String, String>> _registeredAccounts = <Map<String, String>>[];
   ThemeMode _themeMode = ThemeMode.system;
+  AppColorPalette _colorPalette = AppColorPalette.indigo;
+  ReminderSettings _reminderSettings = const ReminderSettings();
   int _selectedTabIndex = 0;
 
   // User progress state
@@ -92,7 +108,133 @@ class OpporController extends ChangeNotifier {
   UserProfile? get currentUser => _currentUser;
   bool get isAuthenticated => _currentUser != null;
   ThemeMode get themeMode => _themeMode;
+  AppColorPalette get colorPalette => _colorPalette;
+  ReminderSettings get reminderSettings => _reminderSettings;
   int get selectedTabIndex => _selectedTabIndex;
+  int get dbSchemaVersion => _dbSchemaVersion;
+  List<OppositePair> get customPairs =>
+      List<OppositePair>.unmodifiable(_customPairs);
+  List<CustomQuestion> get customQuestions =>
+      List<CustomQuestion>.unmodifiable(_customQuestions);
+  String? get pinnedDailyPairId => _pinnedDailyPairId;
+  List<String> get customQuotes => List<String>.unmodifiable(_customQuotes);
+
+  String get todayMotivationQuote =>
+      MotivationalQuotes.forToday(_customQuotes);
+
+  int get totalQuizScorePoints => _quizHistory.fold<int>(
+        0,
+        (sum, r) => sum + (r.isTimed ? r.scorePoints : r.correctCount * 100),
+      );
+
+  int get bestQuizPercentage => _quizHistory.isEmpty
+      ? 0
+      : _quizHistory
+          .map((r) => r.percentage)
+          .reduce((a, b) => a > b ? a : b);
+
+  List<Achievement> get achievements => AchievementCalculator.evaluate(
+        stats: stats,
+        totalScorePoints: totalQuizScorePoints,
+        bestQuizPercentage: bestQuizPercentage,
+        studiedWordsCount: _studyHistory.length,
+      );
+
+  int get unlockedAchievementCount =>
+      achievements.where((a) => a.isUnlocked).length;
+
+  int get totalXp =>
+      totalQuizScorePoints +
+      (_masteredIds.length * 40) +
+      (_streakDays * 25) +
+      achievements
+          .where((a) => a.isUnlocked)
+          .fold<int>(0, (sum, a) => sum + a.xpReward);
+
+  /// Builds ranked leaderboard combining local user progress with benchmark peers.
+  List<LeaderboardEntry> buildLeaderboard({bool sortByAccuracy = false}) {
+    final user = _currentUser;
+    final currentName = (user != null && !user.isGuest) ? user.name : 'You';
+    final currentInitials = user?.initials ?? 'YO';
+    final avgPct = (stats.averageAccuracy * 100).round();
+
+    final entries = <LeaderboardEntry>[
+      LeaderboardEntry(
+        name: currentName,
+        initials: currentInitials,
+        score: totalXp,
+        quizzesCompleted: _quizHistory.length,
+        accuracyPct: avgPct,
+        streakDays: _streakDays,
+        masteredCount: _masteredIds.length,
+        isCurrentUser: true,
+      ),
+      const LeaderboardEntry(
+        name: 'Aarav Nair',
+        initials: 'AN',
+        score: 2480,
+        quizzesCompleted: 14,
+        accuracyPct: 92,
+        streakDays: 11,
+        masteredCount: 44,
+      ),
+      const LeaderboardEntry(
+        name: 'Priya Menon',
+        initials: 'PM',
+        score: 1940,
+        quizzesCompleted: 11,
+        accuracyPct: 88,
+        streakDays: 8,
+        masteredCount: 36,
+      ),
+      const LeaderboardEntry(
+        name: 'Daniel Brooks',
+        initials: 'DB',
+        score: 1520,
+        quizzesCompleted: 9,
+        accuracyPct: 84,
+        streakDays: 6,
+        masteredCount: 28,
+      ),
+      const LeaderboardEntry(
+        name: 'Meera Iyer',
+        initials: 'MI',
+        score: 1180,
+        quizzesCompleted: 7,
+        accuracyPct: 81,
+        streakDays: 5,
+        masteredCount: 21,
+      ),
+      const LeaderboardEntry(
+        name: 'Lucas Chen',
+        initials: 'LC',
+        score: 790,
+        quizzesCompleted: 5,
+        accuracyPct: 76,
+        streakDays: 3,
+        masteredCount: 14,
+      ),
+      const LeaderboardEntry(
+        name: 'Sofia Patel',
+        initials: 'SP',
+        score: 460,
+        quizzesCompleted: 3,
+        accuracyPct: 72,
+        streakDays: 2,
+        masteredCount: 9,
+      ),
+    ];
+
+    entries.sort((a, b) {
+      if (sortByAccuracy) {
+        final acc = b.accuracyPct.compareTo(a.accuracyPct);
+        return acc != 0 ? acc : b.score.compareTo(a.score);
+      }
+      final sc = b.score.compareTo(a.score);
+      return sc != 0 ? sc : b.accuracyPct.compareTo(a.accuracyPct);
+    });
+    return entries;
+  }
 
   List<OppositePair> get allPairs => List<OppositePair>.unmodifiable(_allPairs);
   Set<String> get savedIds => Set<String>.unmodifiable(_savedIds);
@@ -173,10 +315,14 @@ class OpporController extends ChangeNotifier {
         sortOrder: PairSortOrder.alphabetical,
       );
 
-  /// Deterministic daily highlight pair based on calendar day.
+  /// Deterministic daily highlight pair based on calendar day (or Admin pin).
   OppositePair get wordOfTheDay {
     if (_allPairs.isEmpty) {
       throw StateError('Dataset must not be empty');
+    }
+    if (_pinnedDailyPairId != null) {
+      final pinned = findById(_pinnedDailyPairId!);
+      if (pinned != null) return pinned;
     }
     final now = DateTime.now();
     final daySeed = now.year * 10000 + now.month * 100 + now.day;
@@ -216,6 +362,14 @@ class OpporController extends ChangeNotifier {
     final accounts = await _repository.loadRegisteredAccounts();
     final recents = await _repository.loadRecentSearches();
     final studyHistory = await _repository.loadStudyHistory();
+    final paletteId = await _repository.loadColorPalettePreference();
+    final reminders = await _repository.loadReminderSettings();
+    final customPairs = await _repository.loadCustomPairs();
+    final deletedIds = await _repository.loadDeletedPairIds();
+    final customQuestions = await _repository.loadCustomQuestions();
+    final pinnedDailyId = await _repository.loadPinnedDailyPairId();
+    final customQuotes = await _repository.loadCustomQuotes();
+    final schemaVersion = await _repository.getDbSchemaVersion();
 
     final todayKey = formatDateKey(DateTime.now());
     final yesterdayKey =
@@ -241,14 +395,164 @@ class OpporController extends ChangeNotifier {
     }
 
     _themeMode = _parseThemeMode(themePref);
+    _colorPalette = AppColorPalette.fromId(paletteId);
+    _reminderSettings = reminders;
     _onboardingCompleted = onboardingDone;
     _currentUser = currentUser;
     _registeredAccounts = accounts;
     _recentSearches = recents;
     _studyHistory = studyHistory;
+    _customPairs = customPairs;
+    _deletedPairIds = deletedIds;
+    _customQuestions = customQuestions;
+    _pinnedDailyPairId = pinnedDailyId;
+    _customQuotes = customQuotes;
+    _dbSchemaVersion = schemaVersion;
+    _rebuildMergedPairs();
     _isInitialized = true;
     notifyListeners();
   }
+
+  void _rebuildMergedPairs() {
+    final map = <String, OppositePair>{};
+    for (final base in _basePairs) {
+      if (!_deletedPairIds.contains(base.id)) {
+        map[base.id] = base;
+      }
+    }
+    for (final custom in _customPairs) {
+      if (!_deletedPairIds.contains(custom.id)) {
+        map[custom.id] = custom;
+      }
+    }
+    final merged = map.values.toList();
+    // Always guarantee at least the first base pair exists to prevent empty-state crashes.
+    _allPairs = merged.isNotEmpty ? merged : List<OppositePair>.of(_basePairs.take(1));
+  }
+
+  // ── Profile, Color Themes & Reminders ────────────────────────────────────
+
+  Future<void> updateUserName(String newName) async {
+    final trimmed = newName.trim();
+    if (trimmed.length < 2) return;
+    final current = _currentUser;
+    if (current == null) return;
+    final updated = UserProfile(
+      name: trimmed,
+      email: current.email,
+      isGuest: false,
+      createdAt: current.createdAt,
+    );
+    _currentUser = updated;
+    notifyListeners();
+    await _repository.saveCurrentUser(updated);
+  }
+
+  void setColorPalette(AppColorPalette palette) {
+    if (_colorPalette == palette) return;
+    _colorPalette = palette;
+    notifyListeners();
+    unawaited(_repository.saveColorPalettePreference(palette.id));
+  }
+
+  void updateReminderSettings(ReminderSettings settings) {
+    _reminderSettings = settings;
+    notifyListeners();
+    unawaited(_repository.saveReminderSettings(settings));
+  }
+
+  // ── Admin Dashboard CMS (offline local database) ─────────────────────────
+
+  Future<void> upsertWordPair(OppositePair pair) async {
+    final existingIdx = _customPairs.indexWhere((p) => p.id == pair.id);
+    final updated = List<OppositePair>.of(_customPairs);
+    if (existingIdx >= 0) {
+      updated[existingIdx] = pair;
+    } else {
+      updated.insert(0, pair);
+    }
+    _deletedPairIds.remove(pair.id);
+    _customPairs = updated;
+    _rebuildMergedPairs();
+    notifyListeners();
+    await Future.wait(<Future<void>>[
+      _repository.saveCustomPairs(_customPairs),
+      _repository.saveDeletedPairIds(_deletedPairIds),
+    ]);
+  }
+
+  Future<void> deleteWordPair(String pairId) async {
+    if (_allPairs.length <= 1) return;
+    _customPairs = _customPairs.where((p) => p.id != pairId).toList();
+    if (_basePairs.any((p) => p.id == pairId)) {
+      _deletedPairIds.add(pairId);
+    }
+    if (_pinnedDailyPairId == pairId) {
+      _pinnedDailyPairId = null;
+      await _repository.savePinnedDailyPairId(null);
+    }
+    _rebuildMergedPairs();
+    notifyListeners();
+    await Future.wait(<Future<void>>[
+      _repository.saveCustomPairs(_customPairs),
+      _repository.saveDeletedPairIds(_deletedPairIds),
+    ]);
+  }
+
+  Future<void> restoreDefaultPairs() async {
+    _customPairs = <OppositePair>[];
+    _deletedPairIds = <String>{};
+    _pinnedDailyPairId = null;
+    _rebuildMergedPairs();
+    notifyListeners();
+    await Future.wait(<Future<void>>[
+      _repository.saveCustomPairs(_customPairs),
+      _repository.saveDeletedPairIds(_deletedPairIds),
+      _repository.savePinnedDailyPairId(null),
+    ]);
+  }
+
+  Future<void> upsertCustomQuestion(CustomQuestion question) async {
+    final updated = List<CustomQuestion>.of(_customQuestions);
+    final idx = updated.indexWhere((q) => q.id == question.id);
+    if (idx >= 0) {
+      updated[idx] = question;
+    } else {
+      updated.insert(0, question);
+    }
+    _customQuestions = updated;
+    notifyListeners();
+    await _repository.saveCustomQuestions(_customQuestions);
+  }
+
+  Future<void> deleteCustomQuestion(String questionId) async {
+    _customQuestions =
+        _customQuestions.where((q) => q.id != questionId).toList();
+    notifyListeners();
+    await _repository.saveCustomQuestions(_customQuestions);
+  }
+
+  Future<void> pinDailyPair(String? pairId) async {
+    _pinnedDailyPairId = pairId;
+    notifyListeners();
+    await _repository.savePinnedDailyPairId(pairId);
+  }
+
+  Future<void> addMotivationQuote(String quote) async {
+    final trimmed = quote.trim();
+    if (trimmed.length < 5) return;
+    _customQuotes = <String>[trimmed, ..._customQuotes];
+    notifyListeners();
+    await _repository.saveCustomQuotes(_customQuotes);
+  }
+
+  Future<void> removeMotivationQuote(String quote) async {
+    _customQuotes = _customQuotes.where((q) => q != quote).toList();
+    notifyListeners();
+    await _repository.saveCustomQuotes(_customQuotes);
+  }
+
+  Future<String> exportDatabaseJson() => _repository.exportDatabaseJson();
 
   // ── Text-to-Speech Pronunciation ─────────────────────────────────────────
 
@@ -703,12 +1007,49 @@ class OpporController extends ChangeNotifier {
       sortOrder: PairSortOrder.alphabetical,
     );
 
-    return _generateQuizUseCase(
+    final generated = _generateQuizUseCase(
       allPairs: _allPairs,
       pool: pool,
       mode: mode,
       count: questionCount,
     );
+
+    // Include matching Admin-created custom MCQ questions when not retrying specific IDs.
+    if (onlyIds == null &&
+        !savedOnly &&
+        (mode == QuizMode.wordToOpposite || mode == QuizMode.mixed) &&
+        _customQuestions.isNotEmpty) {
+      final matching = _customQuestions.where((q) {
+        if (category != null && q.category != category) return false;
+        if (difficulty != null && q.difficulty != difficulty) return false;
+        return true;
+      }).toList();
+      if (matching.isNotEmpty && generated.isNotEmpty) {
+        final fallbackPair = pool.isNotEmpty ? pool.first : _allPairs.first;
+        final customQuizQuestions = matching
+            .take((questionCount / 3).ceil())
+            .map(
+              (cq) => QuizQuestion(
+                id: 'custom_${cq.id}',
+                pair: fallbackPair,
+                kind: QuestionKind.multipleChoice,
+                promptLabel: 'Custom Question',
+                promptText: cq.prompt,
+                options: cq.options,
+                correctIndex: cq.correctIndex,
+                explanation: cq.explanation,
+              ),
+            )
+            .toList();
+        final merged = <QuizQuestion>[
+          ...customQuizQuestions,
+          ...generated,
+        ].take(questionCount).toList();
+        return merged;
+      }
+    }
+
+    return generated;
   }
 
   void recordQuizResult(QuizResult result) {

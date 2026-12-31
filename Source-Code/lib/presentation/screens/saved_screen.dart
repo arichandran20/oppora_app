@@ -14,6 +14,9 @@ import '../widgets/category_chip_bar.dart';
 import '../widgets/category_visuals.dart';
 import '../widgets/empty_state_view.dart';
 import '../widgets/opposite_pair_card.dart';
+import 'admin_dashboard_screen.dart';
+import 'leaderboard_screen.dart';
+import 'profile_screen.dart';
 import 'word_detail_screen.dart';
 
 class SavedScreen extends StatefulWidget {
@@ -896,6 +899,57 @@ class _SettingsSheet extends StatelessWidget {
                   onChanged: (val) => controller.setDailyGoal(val.round()),
                 ),
                 const Divider(height: 24),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    Icons.person_outline_rounded,
+                    color: oppor.wordAccent,
+                  ),
+                  title: const Text('Profile, Achievements & Themes'),
+                  subtitle: const Text('Edit username, reminders & palettes'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    showProfileScreen(
+                      context: context,
+                      controller: controller,
+                    );
+                  },
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    Icons.leaderboard_rounded,
+                    color: oppor.warning,
+                  ),
+                  title: const Text('Leaderboard'),
+                  subtitle: const Text('See rankings and quiz scores'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    showLeaderboardScreen(
+                      context: context,
+                      controller: controller,
+                    );
+                  },
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    Icons.admin_panel_settings_outlined,
+                    color: oppor.oppositeAccent,
+                  ),
+                  title: const Text('Admin Dashboard'),
+                  subtitle: const Text('Manage words, questions & local DB'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    showAdminDashboardScreen(
+                      context: context,
+                      controller: controller,
+                    );
+                  },
+                ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(

@@ -9,6 +9,7 @@ import '../../domain/entities/opposite_pair.dart';
 import '../../domain/entities/study_history_entry.dart';
 import '../controllers/oppor_controller.dart';
 import '../widgets/adaptive_scaffold.dart';
+import '../widgets/app_motion.dart';
 import '../widgets/category_visuals.dart';
 import '../widgets/difficulty_badge.dart';
 import '../widgets/word_comparison_banner.dart';
@@ -22,7 +23,7 @@ Future<void> showWordDetailScreen({
   List<OppositePair>? sequence,
 }) {
   return Navigator.of(context).push<void>(
-    MaterialPageRoute<void>(
+    OpporPageRoute<void>(
       builder: (_) => WordDetailScreen(
         controller: controller,
         initialPair: pair,
