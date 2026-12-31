@@ -1,0 +1,465 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/constants/app_constants.dart';
+import '../../core/utils/text_highlight.dart';
+import '../../domain/entities/opposite_pair.dart';
+import '../../domain/entities/quiz_question.dart';
+import '../../domain/entities/quiz_result.dart';
+import '../../domain/entities/study_stats.dart';
+import '../../domain/entities/word_enums.dart';
+import '../../domain/repositories/opposite_repository.dart';
+import '../../domain/usecases/filter_opposite_pairs.dart';
+import '../../domain/usecases/generate_quiz.dart';
+
+/// Central application state controller using [ChangeNotifier].
+///
+/// Manages offline persistence, word filtering, flashcard sessions, quizzes,
+/// daily streaks, bookmarks, mastery tracking, and theme preferences.
+class OpporController extends ChangeNotifier {
+  OpporController({
+    required OppositeRepository repository,
+    FilterOppositePairs filterUseCase = const FilterOppositePairs(),
+    GenerateQuiz generateQuizUseCase = const GenerateQuiz(),
+  })  : _repository = repository,
+        _filterUseCase = filterUseCase,
+        _generateQuizUseCase = generateQuizUseCase,
+        _allPairs = repository.getAllPairs();
+
+  final OppositeRepository _repository;
+  final FilterOppositePairs _filterUseCase;
+  final GenerateQuiz _generateQuizUseCase;
+  final List<OppositePair> _allPairs;
+
+  bool _isInitialized = false;
+  bool _onboardingCompleted = false;
+  ThemeMode _themeMode = ThemeMode.system;
+  int _selectedTabIndex = 0;
+
+  // User progress state
+  Set<String> _savedIds = <String>{};
+  Set<String> _masteredIds = <String>{};
+  List<QuizResult> _quizHistory = <QuizResult>[];
+  int _dailyGoal = AppConstants.defaultDailyGoal;
+  int _reviewedToday = 0;
+  String _lastStudyDate = '';
+  int _streakDays = 0;
+
+  // Explore filter state
+  String _searchQuery = '';
+  WordCategory? _exploreCategory;
+  DifficultyLevel? _exploreDifficulty;
+  PartOfSpeech? _explorePos;
+  PairSortOrder _sortOrder = PairSortOrder.alphabetical;
+
+  // Flashcard session preferences (passed when navigating from Home/Saved)
+  FlashcardDeckFilter _flashcardDeckFilter = FlashcardDeckFilter.all;
+  WordCategory? _flashcardCategory;
+  int _flashcardSessionToken = 0;
+
+  // Getters
+  bool get isInitialized => _isInitialized;
+  bool get onboardingCompleted => _onboardingCompleted;
+  ThemeMode get themeMode => _themeMode;
+  int get selectedTabIndex => _selectedTabIndex;
+
+  List<OppositePair> get allPairs => List<OppositePair>.unmodifiable(_allPairs);
+  Set<String> get savedIds => Set<String>.unmodifiable(_savedIds);
+  Set<String> get masteredIds => Set<String>.unmodifiable(_masteredIds);
+  List<QuizResult> get quizHistory =>
+      List<QuizResult>.unmodifiable(_quizHistory);
+
+  int get dailyGoal => _dailyGoal;
+  int get reviewedToday => _reviewedToday;
+  int get streakDays => _streakDays;
+
+  String get searchQuery => _searchQuery;
+  WordCategory? get exploreCategory => _exploreCategory;
+  DifficultyLevel? get exploreDifficulty => _exploreDifficulty;
+  PartOfSpeech? get explorePos => _explorePos;
+  PairSortOrder get sortOrder => _sortOrder;
+
+  FlashcardDeckFilter get flashcardDeckFilter => _flashcardDeckFilter;
+  WordCategory? get flashcardCategory => _flashcardCategory;
+  int get flashcardSessionToken => _flashcardSessionToken;
+
+  bool get hasActiveExploreFilters =>
+      _searchQuery.trim().isNotEmpty ||
+      _exploreCategory != null ||
+      _exploreDifficulty != null ||
+      _explorePos != null;
+
+  List<OppositePair> get filteredPairs => _filterUseCase(
+        pairs: _allPairs,
+        query: _searchQuery,
+        category: _exploreCategory,
+        difficulty: _exploreDifficulty,
+        partOfSpeech: _explorePos,
+        sortOrder: _sortOrder,
+      );
+
+  List<OppositePair> get savedPairs => _filterUseCase(
+        pairs: _allPairs,
+        onlyIds: _savedIds,
+        sortOrder: PairSortOrder.alphabetical,
+      );
+
+  List<OppositePair> get masteredPairs => _filterUseCase(
+        pairs: _allPairs,
+        onlyIds: _masteredIds,
+        sortOrder: PairSortOrder.alphabetical,
+      );
+
+  /// Deterministic daily highlight pair based on calendar day.
+  OppositePair get wordOfTheDay {
+    if (_allPairs.isEmpty) {
+      throw StateError('Dataset must not be empty');
+    }
+    final now = DateTime.now();
+    final daySeed = now.year * 10000 + now.month * 100 + now.day;
+    return _allPairs[daySeed % _allPairs.length];
+  }
+
+  StudyStats get stats {
+    final quizzesTaken = _quizHistory.length;
+    final avgAccuracy = quizzesTaken == 0
+        ? 0.0
+        : _quizHistory.fold<double>(0, (sum, r) => sum + r.accuracy) /
+            quizzesTaken;
+
+    return StudyStats(
+      totalPairs: _allPairs.length,
+      savedCount: _savedIds.length,
+      masteredCount: _masteredIds.length,
+      reviewedToday: _reviewedToday,
+      dailyGoal: _dailyGoal,
+      streakDays: _streakDays,
+      quizzesTaken: quizzesTaken,
+      averageAccuracy: avgAccuracy,
+    );
+  }
+
+  Future<void> initialize() async {
+    if (_isInitialized) return;
+
+    final saved = await _repository.loadSavedIds();
+    final mastered = await _repository.loadMasteredIds();
+    final history = await _repository.loadQuizHistory();
+    final goal = await _repository.loadDailyGoal();
+    final streak = await _repository.loadStreakState();
+    final themePref = await _repository.loadThemePreference();
+    final onboardingDone = await _repository.loadOnboardingCompleted();
+
+    final todayKey = formatDateKey(DateTime.now());
+    final yesterdayKey =
+        formatDateKey(DateTime.now().subtract(const Duration(days: 1)));
+
+    _savedIds = saved;
+    _masteredIds = mastered;
+    _quizHistory = history;
+    _dailyGoal = goal;
+
+    if (streak.lastDate == todayKey) {
+      _reviewedToday = streak.reviewedToday;
+      _lastStudyDate = streak.lastDate;
+      _streakDays = streak.streakDays;
+    } else if (streak.lastDate == yesterdayKey) {
+      _reviewedToday = 0;
+      _lastStudyDate = streak.lastDate;
+      _streakDays = streak.streakDays;
+    } else {
+      _reviewedToday = 0;
+      _lastStudyDate = streak.lastDate;
+      _streakDays = 0;
+    }
+
+    _themeMode = _parseThemeMode(themePref);
+    _onboardingCompleted = onboardingDone;
+    _isInitialized = true;
+    notifyListeners();
+  }
+
+  void completeOnboarding() {
+    if (_onboardingCompleted) return;
+    _onboardingCompleted = true;
+    notifyListeners();
+    unawaited(_repository.saveOnboardingCompleted(true));
+  }
+
+  void replayOnboarding() {
+    _onboardingCompleted = false;
+    notifyListeners();
+    unawaited(_repository.saveOnboardingCompleted(false));
+  }
+
+  // ── Navigation helpers ───────────────────────────────────────────────────
+
+  void setTab(int index) {
+    if (index == _selectedTabIndex) return;
+    _selectedTabIndex = index;
+    notifyListeners();
+  }
+
+  void openExploreWithCategory(WordCategory category) {
+    _exploreCategory = category;
+    _exploreDifficulty = null;
+    _explorePos = null;
+    _searchQuery = '';
+    _selectedTabIndex = 1;
+    notifyListeners();
+  }
+
+  void openFlashcards({
+    FlashcardDeckFilter filter = FlashcardDeckFilter.all,
+    WordCategory? category,
+  }) {
+    _flashcardDeckFilter = filter;
+    _flashcardCategory = category;
+    _flashcardSessionToken++;
+    _selectedTabIndex = 2;
+    notifyListeners();
+  }
+
+  void openQuizTab() {
+    _selectedTabIndex = 3;
+    notifyListeners();
+  }
+
+  void openSavedTab() {
+    _selectedTabIndex = 4;
+    notifyListeners();
+  }
+
+  // ── Explore filter actions ───────────────────────────────────────────────
+
+  void setSearchQuery(String query) {
+    if (_searchQuery == query) return;
+    _searchQuery = query;
+    notifyListeners();
+  }
+
+  void setExploreCategory(WordCategory? category) {
+    if (_exploreCategory == category) return;
+    _exploreCategory = category;
+    notifyListeners();
+  }
+
+  void setExploreDifficulty(DifficultyLevel? difficulty) {
+    if (_exploreDifficulty == difficulty) return;
+    _exploreDifficulty = difficulty;
+    notifyListeners();
+  }
+
+  void setExplorePos(PartOfSpeech? pos) {
+    if (_explorePos == pos) return;
+    _explorePos = pos;
+    notifyListeners();
+  }
+
+  void setSortOrder(PairSortOrder order) {
+    if (_sortOrder == order) return;
+    _sortOrder = order;
+    notifyListeners();
+  }
+
+  void clearExploreFilters() {
+    _searchQuery = '';
+    _exploreCategory = null;
+    _exploreDifficulty = null;
+    _explorePos = null;
+    notifyListeners();
+  }
+
+  // ── Bookmark & mastery actions ───────────────────────────────────────────
+
+  bool isSaved(String pairId) => _savedIds.contains(pairId);
+
+  bool isMastered(String pairId) => _masteredIds.contains(pairId);
+
+  void toggleSaved(String pairId) {
+    if (_savedIds.contains(pairId)) {
+      _savedIds.remove(pairId);
+    } else {
+      _savedIds.add(pairId);
+    }
+    notifyListeners();
+    unawaited(_repository.saveSavedIds(_savedIds));
+  }
+
+  void setMastered(String pairId, bool mastered) {
+    final changed =
+        mastered ? _masteredIds.add(pairId) : _masteredIds.remove(pairId);
+    if (!changed) return;
+    notifyListeners();
+    unawaited(_repository.saveMasteredIds(_masteredIds));
+  }
+
+  void toggleMastered(String pairId) {
+    final willBeMastered = !_masteredIds.contains(pairId);
+    setMastered(pairId, willBeMastered);
+    if (willBeMastered) {
+      recordStudyActivity(count: 1);
+    }
+  }
+
+  int countByCategory(WordCategory category) =>
+      _allPairs.where((pair) => pair.category == category).length;
+
+  int masteredCountByCategory(WordCategory category) => _allPairs
+      .where((pair) => pair.category == category && _masteredIds.contains(pair.id))
+      .length;
+
+  OppositePair? findById(String id) {
+    for (final pair in _allPairs) {
+      if (pair.id == id) return pair;
+    }
+    return null;
+  }
+
+  // ── Flashcard deck builder ───────────────────────────────────────────────
+
+  List<OppositePair> buildFlashcardDeck({
+    required FlashcardDeckFilter filter,
+    WordCategory? category,
+    bool shuffle = false,
+  }) {
+    final Set<String>? onlyIds = switch (filter) {
+      FlashcardDeckFilter.all => null,
+      FlashcardDeckFilter.saved => _savedIds,
+      FlashcardDeckFilter.mastered => _masteredIds,
+      FlashcardDeckFilter.unmastered => null,
+    };
+
+    final Set<String>? excludeIds =
+        filter == FlashcardDeckFilter.unmastered ? _masteredIds : null;
+
+    final deck = _filterUseCase(
+      pairs: _allPairs,
+      category: category,
+      onlyIds: onlyIds,
+      excludeIds: excludeIds,
+      sortOrder: PairSortOrder.alphabetical,
+    );
+
+    if (shuffle) {
+      deck.shuffle();
+    }
+    return deck;
+  }
+
+  // ── Quiz generator & history ─────────────────────────────────────────────
+
+  List<QuizQuestion> createQuiz({
+    required QuizMode mode,
+    required int questionCount,
+    WordCategory? category,
+    DifficultyLevel? difficulty,
+    bool savedOnly = false,
+  }) {
+    final pool = _filterUseCase(
+      pairs: _allPairs,
+      category: category,
+      difficulty: difficulty,
+      onlyIds: savedOnly ? _savedIds : null,
+      sortOrder: PairSortOrder.alphabetical,
+    );
+
+    return _generateQuizUseCase(
+      allPairs: _allPairs,
+      pool: pool,
+      mode: mode,
+      count: questionCount,
+    );
+  }
+
+  void recordQuizResult(QuizResult result) {
+    _quizHistory = <QuizResult>[result, ..._quizHistory]
+        .take(AppConstants.maxQuizHistoryItems)
+        .toList();
+
+    // Automatically mark pairs answered correctly when not previously mastered?
+    // Keep mastery intentional, but record study progress equal to questions answered.
+    recordStudyActivity(count: result.correctCount.clamp(1, 10));
+    notifyListeners();
+    unawaited(_repository.saveQuizHistory(_quizHistory));
+  }
+
+  // ── Daily streak & settings ──────────────────────────────────────────────
+
+  void recordStudyActivity({int count = 1}) {
+    if (count <= 0) return;
+
+    final todayKey = formatDateKey(DateTime.now());
+    final yesterdayKey =
+        formatDateKey(DateTime.now().subtract(const Duration(days: 1)));
+
+    if (_lastStudyDate == todayKey) {
+      _reviewedToday += count;
+    } else {
+      _streakDays = _lastStudyDate == yesterdayKey ? _streakDays + 1 : 1;
+      _lastStudyDate = todayKey;
+      _reviewedToday = count;
+    }
+
+    notifyListeners();
+    unawaited(
+      _repository.saveStreakState(
+        reviewedToday: _reviewedToday,
+        lastDate: _lastStudyDate,
+        streakDays: _streakDays,
+      ),
+    );
+  }
+
+  void setDailyGoal(int goal) {
+    final clamped = goal.clamp(3, 30);
+    if (_dailyGoal == clamped) return;
+    _dailyGoal = clamped;
+    notifyListeners();
+    unawaited(_repository.saveDailyGoal(_dailyGoal));
+  }
+
+  void setThemeMode(ThemeMode mode) {
+    if (_themeMode == mode) return;
+    _themeMode = mode;
+    notifyListeners();
+    unawaited(_repository.saveThemePreference(_serializeThemeMode(mode)));
+  }
+
+  void cycleThemeMode() {
+    final next = switch (_themeMode) {
+      ThemeMode.system => ThemeMode.light,
+      ThemeMode.light => ThemeMode.dark,
+      ThemeMode.dark => ThemeMode.system,
+    };
+    setThemeMode(next);
+  }
+
+  Future<void> resetAllProgress() async {
+    _savedIds = <String>{};
+    _masteredIds = <String>{};
+    _quizHistory = <QuizResult>[];
+    _reviewedToday = 0;
+    _lastStudyDate = '';
+    _streakDays = 0;
+    notifyListeners();
+    await _repository.clearAllProgress();
+  }
+
+  ThemeMode _parseThemeMode(String raw) {
+    return switch (raw) {
+      'light' => ThemeMode.light,
+      'dark' => ThemeMode.dark,
+      _ => ThemeMode.system,
+    };
+  }
+
+  String _serializeThemeMode(ThemeMode mode) {
+    return switch (mode) {
+      ThemeMode.light => 'light',
+      ThemeMode.dark => 'dark',
+      ThemeMode.system => 'system',
+    };
+  }
+}
