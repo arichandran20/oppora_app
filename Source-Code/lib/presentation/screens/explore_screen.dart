@@ -701,7 +701,43 @@ class _InstantOppositeBanner extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: context.textTheme.bodySmall?.copyWith(
-                    color: Colors.white.withValues(alpha: 0.9),
+                    color: Colors.white.withValues(alpha: 0.92),
+                  ),
+                ),
+                const SizedBox(height: AppConstants.spaceSm),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppConstants.spaceSm,
+                    vertical: AppConstants.spaceXs,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.13),
+                    borderRadius: BorderRadius.circular(AppConstants.radiusSm),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '• "${answerWord == match.pair.opposite ? match.pair.wordExample : match.pair.oppositeExample}"',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.textTheme.labelSmall?.copyWith(
+                          color: Colors.white.withValues(alpha: 0.92),
+                          height: 1.38,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '• "${answerWord == match.pair.opposite ? match.pair.oppositeExample : match.pair.wordExample}"',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.textTheme.labelSmall?.copyWith(
+                          color: const Color(0xFFBFF5E0),
+                          height: 1.38,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 6),

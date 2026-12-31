@@ -9,7 +9,10 @@ import '../controllers/oppor_controller.dart';
 import '../widgets/adaptive_scaffold.dart';
 import '../widgets/category_chip_bar.dart';
 import '../widgets/category_visuals.dart';
+import '../widgets/difficulty_badge.dart';
 import '../widgets/progress_ring.dart';
+import 'fill_blanks_screen.dart';
+import 'match_game_screen.dart';
 
 enum _QuizStage { setup, active, results }
 
@@ -25,8 +28,8 @@ class QuizScreen extends StatefulWidget {
 class _QuizScreenState extends State<QuizScreen> {
   _QuizStage _stage = _QuizStage.setup;
 
-  // Setup choices
-  QuizMode _selectedMode = QuizMode.mixed;
+  // Setup choices — default to dedicated 4-option MCQ quiz
+  QuizMode _selectedMode = QuizMode.wordToOpposite;
   WordCategory? _selectedCategory;
   DifficultyLevel? _selectedDifficulty;
   int _questionCount = AppConstants.defaultQuizLength;
@@ -38,7 +41,10 @@ class _QuizScreenState extends State<QuizScreen> {
   int _currentIndex = 0;
   int? _selectedOptionIndex;
   bool _answered = false;
+  bool _showHint = false;
   int _correctCount = 0;
+  int _currentStreak = 0;
+  int _bestStreak = 0;
   final List<QuizAnswerRecord> _answers = <QuizAnswerRecord>[];
   QuizResult? _lastResult;
 
@@ -86,7 +92,10 @@ class _QuizScreenState extends State<QuizScreen> {
       _currentIndex = 0;
       _selectedOptionIndex = null;
       _answered = false;
+      _showHint = false;
       _correctCount = 0;
+      _currentStreak = 0;
+      _bestStreak = 0;
       _answers.clear();
       _lastResult = null;
       _stage = _QuizStage.active;
@@ -101,7 +110,13 @@ class _QuizScreenState extends State<QuizScreen> {
     setState(() {
       _selectedOptionIndex = index;
       _answered = true;
-      if (isCorrect) _correctCount++;
+      if (isCorrect) {
+        _correctCount++;
+        _currentStreak++;
+        if (_currentStreak > _bestStreak) _bestStreak = _currentStreak;
+      } else {
+        _currentStreak = 0;
+      }
       _answers.add(
         QuizAnswerRecord(
           pairId: question.pair.id,
@@ -121,6 +136,7 @@ class _QuizScreenState extends State<QuizScreen> {
         _currentIndex++;
         _selectedOptionIndex = null;
         _answered = false;
+        _showHint = false;
       });
       return;
     }
@@ -195,20 +211,36 @@ class _QuizScreenState extends State<QuizScreen> {
               onCountChanged: (count) => setState(() => _questionCount = count),
               onSavedOnlyChanged: (val) => setState(() => _savedOnly = val),
               onStart: _startQuiz,
+              onOpenMatchGame: () => showMatchGameScreen(
+                context: context,
+                controller: widget.controller,
+                initialCategory: _selectedCategory,
+                initialDifficulty: _selectedDifficulty,
+              ),
+              onOpenFillBlanks: () => showFillBlanksScreen(
+                context: context,
+                controller: widget.controller,
+                initialCategory: _selectedCategory,
+                initialDifficulty: _selectedDifficulty,
+              ),
             ),
           _QuizStage.active => _ActiveQuizView(
               question: _questions[_currentIndex],
               currentIndex: _currentIndex,
               totalCount: _questions.length,
               correctCount: _correctCount,
+              currentStreak: _currentStreak,
               selectedOptionIndex: _selectedOptionIndex,
               answered: _answered,
+              showHint: _showHint,
+              onToggleHint: () => setState(() => _showHint = !_showHint),
               onSelectOption: _selectAnswer,
               onNext: _advanceQuestion,
               onExit: _confirmExitQuiz,
             ),
           _QuizStage.results => _QuizResultsView(
               result: _lastResult!,
+              bestStreak: _bestStreak,
               controller: widget.controller,
               onRetake: _startQuiz,
               onNewQuiz: () => setState(() => _stage = _QuizStage.setup),
@@ -233,6 +265,8 @@ class _QuizSetupView extends StatelessWidget {
     required this.onCountChanged,
     required this.onSavedOnlyChanged,
     required this.onStart,
+    required this.onOpenMatchGame,
+    required this.onOpenFillBlanks,
   });
 
   final QuizMode selectedMode;
@@ -247,6 +281,8 @@ class _QuizSetupView extends StatelessWidget {
   final ValueChanged<int> onCountChanged;
   final ValueChanged<bool> onSavedOnlyChanged;
   final VoidCallback onStart;
+  final VoidCallback onOpenMatchGame;
+  final VoidCallback onOpenFillBlanks;
 
   @override
   Widget build(BuildContext context) {
@@ -272,6 +308,159 @@ class _QuizSetupView extends StatelessWidget {
           style: context.textTheme.bodySmall?.copyWith(
             color: context.colors.onSurfaceVariant,
           ),
+        ),
+        const SizedBox(height: AppConstants.spaceLg),
+
+        // Drag & Match + Fill in the Blanks interactive activity launchers
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final matchCard = Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: <Color>[oppor.heroStart, oppor.heroEnd],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(AppConstants.radiusLg),
+              ),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: onOpenMatchGame,
+                  borderRadius: BorderRadius.circular(AppConstants.radiusLg),
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppConstants.spaceMd),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(13),
+                          ),
+                          child: const Icon(
+                            Icons.extension_rounded,
+                            color: Colors.white,
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(width: AppConstants.spaceSm),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Drag & Match Game',
+                                style: context.textTheme.titleSmall?.copyWith(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Connect opposite pairs',
+                                style: context.textTheme.bodySmall?.copyWith(
+                                  color: Colors.white.withValues(alpha: 0.85),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          Icons.play_circle_fill_rounded,
+                          color: Color(0xFF7CEBC5),
+                          size: 26,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+
+            final blanksCard = Container(
+              decoration: BoxDecoration(
+                color: oppor.oppositeContainer.withValues(alpha: 0.72),
+                borderRadius: BorderRadius.circular(AppConstants.radiusLg),
+                border: Border.all(
+                  color: oppor.oppositeAccent.withValues(alpha: 0.35),
+                ),
+              ),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: onOpenFillBlanks,
+                  borderRadius: BorderRadius.circular(AppConstants.radiusLg),
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppConstants.spaceMd),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: oppor.oppositeAccent,
+                            borderRadius: BorderRadius.circular(13),
+                          ),
+                          child: const Icon(
+                            Icons.edit_note_rounded,
+                            color: Colors.white,
+                            size: 24,
+                          ),
+                        ),
+                        const SizedBox(width: AppConstants.spaceSm),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Fill in the Blanks',
+                                style: context.textTheme.titleSmall?.copyWith(
+                                  color: oppor.onOppositeContainer,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Word bank or type answer',
+                                style: context.textTheme.bodySmall?.copyWith(
+                                  color: oppor.onOppositeContainer
+                                      .withValues(alpha: 0.8),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          Icons.arrow_forward_rounded,
+                          color: oppor.oppositeAccent,
+                          size: 22,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+
+            if (constraints.maxWidth >= 560) {
+              return Row(
+                children: [
+                  Expanded(child: matchCard),
+                  const SizedBox(width: AppConstants.spaceSm),
+                  Expanded(child: blanksCard),
+                ],
+              );
+            }
+            return Column(
+              children: [
+                matchCard,
+                const SizedBox(height: AppConstants.spaceSm),
+                blanksCard,
+              ],
+            );
+          },
         ),
         const SizedBox(height: AppConstants.spaceLg),
 
@@ -497,8 +686,11 @@ class _ActiveQuizView extends StatelessWidget {
     required this.currentIndex,
     required this.totalCount,
     required this.correctCount,
+    required this.currentStreak,
     required this.selectedOptionIndex,
     required this.answered,
+    required this.showHint,
+    required this.onToggleHint,
     required this.onSelectOption,
     required this.onNext,
     required this.onExit,
@@ -508,8 +700,11 @@ class _ActiveQuizView extends StatelessWidget {
   final int currentIndex;
   final int totalCount;
   final int correctCount;
+  final int currentStreak;
   final int? selectedOptionIndex;
   final bool answered;
+  final bool showHint;
+  final VoidCallback onToggleHint;
   final ValueChanged<int> onSelectOption;
   final VoidCallback onNext;
   final VoidCallback onExit;
@@ -543,11 +738,48 @@ class _ActiveQuizView extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Question ${currentIndex + 1} of $totalCount',
-                      style: context.textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
+                    Row(
+                      children: [
+                        Text(
+                          'Question ${currentIndex + 1} of $totalCount',
+                          style: context.textTheme.labelLarge?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        if (currentStreak >= 2) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: oppor.oppositeContainer,
+                              borderRadius: BorderRadius.circular(
+                                AppConstants.radiusPill,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.local_fire_department_rounded,
+                                  size: 13,
+                                  color: oppor.oppositeAccent,
+                                ),
+                                const SizedBox(width: 2),
+                                Text(
+                                  '${currentStreak}x',
+                                  style: context.textTheme.labelSmall?.copyWith(
+                                    color: oppor.oppositeAccent,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                     const SizedBox(height: 6),
                     ClipRRect(
@@ -597,137 +829,218 @@ class _ActiveQuizView extends StatelessWidget {
         ),
 
         Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(
-              AppConstants.spaceLg,
-              AppConstants.spaceMd,
-              AppConstants.spaceLg,
-              AppConstants.spaceLg,
-            ),
-            children: [
-              // Question prompt card
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(AppConstants.spaceLg),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: oppor.wordContainer,
-                          borderRadius:
-                              BorderRadius.circular(AppConstants.radiusPill),
-                        ),
-                        child: Text(
-                          question.promptLabel.toUpperCase(),
-                          style: context.textTheme.labelSmall?.copyWith(
-                            color: oppor.wordAccent,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.7,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: AppConstants.spaceMd),
-                      Text(
-                        question.promptText,
-                        style: (question.kind == QuestionKind.fillInBlank
-                                ? context.textTheme.titleLarge
-                                : context.textTheme.displaySmall)
-                            ?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          height: 1.32,
-                        ),
-                      ),
-                      if (question.helperHint != null) ...[
-                        const SizedBox(height: AppConstants.spaceSm),
-                        Text(
-                          question.helperHint!,
-                          style: context.textTheme.bodyMedium?.copyWith(
-                            color: context.colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 260),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0.03, 0),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
               ),
-              const SizedBox(height: AppConstants.spaceMd),
-
-              // Answer options
-              for (var i = 0; i < question.options.length; i++) ...[
-                _OptionTile(
-                  label: question.options[i],
-                  letter: question.kind == QuestionKind.trueFalse
-                      ? (i == 0 ? 'T' : 'F')
-                      : String.fromCharCode(65 + i),
-                  isAnswered: answered,
-                  isSelected: selectedOptionIndex == i,
-                  isCorrect: i == question.correctIndex,
-                  onTap: () => onSelectOption(i),
-                ),
-                const SizedBox(height: AppConstants.spaceSm),
-              ],
-
-              // Instant feedback & explanation banner
-              if (answered)
-                AnimatedContainer(
-                  duration: AppConstants.fastDuration,
-                  margin: const EdgeInsets.only(top: AppConstants.spaceXs),
-                  padding: const EdgeInsets.all(AppConstants.spaceMd),
-                  decoration: BoxDecoration(
-                    color: isCorrectSelection
-                        ? oppor.successContainer
-                        : oppor.dangerContainer,
-                    borderRadius: BorderRadius.circular(AppConstants.radiusLg),
-                    border: Border.all(
-                      color: (isCorrectSelection ? oppor.success : oppor.danger)
-                          .withValues(alpha: 0.4),
-                    ),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        isCorrectSelection
-                            ? Icons.check_circle_rounded
-                            : Icons.info_rounded,
-                        color:
-                            isCorrectSelection ? oppor.success : oppor.danger,
-                      ),
-                      const SizedBox(width: AppConstants.spaceSm),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+            ),
+            child: ListView(
+              key: ValueKey<String>(question.id),
+              padding: const EdgeInsets.fromLTRB(
+                AppConstants.spaceLg,
+                AppConstants.spaceMd,
+                AppConstants.spaceLg,
+                AppConstants.spaceLg,
+              ),
+              children: [
+                // Question prompt card
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppConstants.spaceLg),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
                           children: [
-                            Text(
-                              isCorrectSelection
-                                  ? 'Correct!'
-                                  : 'Not quite — good try!',
-                              style: context.textTheme.titleSmall?.copyWith(
-                                color: isCorrectSelection
-                                    ? oppor.success
-                                    : oppor.danger,
-                                fontWeight: FontWeight.w800,
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: oppor.wordContainer,
+                                borderRadius: BorderRadius.circular(
+                                  AppConstants.radiusPill,
+                                ),
+                              ),
+                              child: Text(
+                                question.promptLabel.toUpperCase(),
+                                style: context.textTheme.labelSmall?.copyWith(
+                                  color: oppor.wordAccent,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.7,
+                                ),
                               ),
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              question.explanation,
-                              style: context.textTheme.bodyMedium?.copyWith(
-                                color: context.colors.onSurface,
-                              ),
+                            const Spacer(),
+                            DifficultyBadge(
+                              level: question.pair.difficulty,
+                              compact: true,
                             ),
                           ],
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: AppConstants.spaceMd),
+                        Text(
+                          question.promptText,
+                          style: (question.kind == QuestionKind.fillInBlank
+                                  ? context.textTheme.titleLarge
+                                  : context.textTheme.displaySmall)
+                              ?.copyWith(
+                            fontWeight: FontWeight.w900,
+                            height: 1.3,
+                          ),
+                        ),
+                        if (question.kind == QuestionKind.multipleChoice) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            '${question.pair.wordPhonetic}  •  ${question.pair.category.label}  •  ${question.pair.partOfSpeech.abbreviation}',
+                            style: context.textTheme.bodySmall?.copyWith(
+                              color: context.colors.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                        if (question.helperHint != null) ...[
+                          const SizedBox(height: AppConstants.spaceSm),
+                          if (showHint || answered)
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(
+                                AppConstants.spaceSm,
+                              ),
+                              decoration: BoxDecoration(
+                                color: oppor.wordContainer
+                                    .withValues(alpha: 0.45),
+                                borderRadius: BorderRadius.circular(
+                                  AppConstants.radiusSm,
+                                ),
+                              ),
+                              child: Text(
+                                question.helperHint!,
+                                style: context.textTheme.bodySmall?.copyWith(
+                                  color: context.colors.onSurface,
+                                ),
+                              ),
+                            )
+                          else
+                            TextButton.icon(
+                              onPressed: onToggleHint,
+                              style: TextButton.styleFrom(
+                                minimumSize: Size.zero,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              icon: const Icon(
+                                Icons.lightbulb_outline_rounded,
+                                size: 16,
+                              ),
+                              label: const Text('Show meaning hint'),
+                            ),
+                        ],
+                      ],
+                    ),
                   ),
                 ),
-            ],
+                const SizedBox(height: AppConstants.spaceMd),
+
+                // Answer options (A, B, C, D for 4-option MCQs)
+                for (var i = 0; i < question.options.length; i++) ...[
+                  _OptionTile(
+                    label: question.options[i],
+                    letter: question.kind == QuestionKind.trueFalse
+                        ? (i == 0 ? 'T' : 'F')
+                        : String.fromCharCode(65 + i),
+                    isAnswered: answered,
+                    isSelected: selectedOptionIndex == i,
+                    isCorrect: i == question.correctIndex,
+                    onTap: () => onSelectOption(i),
+                  ),
+                  const SizedBox(height: AppConstants.spaceSm),
+                ],
+
+                // Instant feedback & explanation banner
+                if (answered)
+                  AnimatedContainer(
+                    duration: AppConstants.fastDuration,
+                    margin: const EdgeInsets.only(top: AppConstants.spaceXs),
+                    padding: const EdgeInsets.all(AppConstants.spaceMd),
+                    decoration: BoxDecoration(
+                      color: isCorrectSelection
+                          ? oppor.successContainer
+                          : oppor.dangerContainer,
+                      borderRadius:
+                          BorderRadius.circular(AppConstants.radiusLg),
+                      border: Border.all(
+                        color:
+                            (isCorrectSelection ? oppor.success : oppor.danger)
+                                .withValues(alpha: 0.4),
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          isCorrectSelection
+                              ? Icons.check_circle_rounded
+                              : Icons.info_rounded,
+                          color: isCorrectSelection
+                              ? oppor.success
+                              : oppor.danger,
+                        ),
+                        const SizedBox(width: AppConstants.spaceSm),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                isCorrectSelection
+                                    ? currentStreak >= 2
+                                        ? 'Correct! ${currentStreak} in a row!'
+                                        : 'Correct!'
+                                    : 'Not quite — good try!',
+                                style: context.textTheme.titleSmall?.copyWith(
+                                  color: isCorrectSelection
+                                      ? oppor.success
+                                      : oppor.danger,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '${question.pair.word} ${question.pair.wordPhonetic} ↔ '
+                                '${question.pair.opposite} ${question.pair.oppositePhonetic}',
+                                style: context.textTheme.labelMedium?.copyWith(
+                                  color: context.colors.onSurface,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                question.explanation,
+                                style: context.textTheme.bodyMedium?.copyWith(
+                                  color: context.colors.onSurface,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
 
@@ -863,12 +1176,14 @@ class _OptionTile extends StatelessWidget {
 class _QuizResultsView extends StatelessWidget {
   const _QuizResultsView({
     required this.result,
+    required this.bestStreak,
     required this.controller,
     required this.onRetake,
     required this.onNewQuiz,
   });
 
   final QuizResult result;
+  final int bestStreak;
   final OpporController controller;
   final VoidCallback onRetake;
   final VoidCallback onNewQuiz;
@@ -940,6 +1255,97 @@ class _QuizResultsView extends StatelessWidget {
                   style: context.textTheme.bodyMedium?.copyWith(
                     color: context.colors.onSurfaceVariant,
                   ),
+                ),
+                const SizedBox(height: AppConstants.spaceMd),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        decoration: BoxDecoration(
+                          color: oppor.successContainer,
+                          borderRadius:
+                              BorderRadius.circular(AppConstants.radiusMd),
+                        ),
+                        child: Column(
+                          children: [
+                            Text(
+                              '${result.correctCount}',
+                              style: context.textTheme.titleLarge?.copyWith(
+                                color: oppor.success,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                            Text(
+                              'Correct',
+                              style: context.textTheme.labelSmall?.copyWith(
+                                color: oppor.success,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppConstants.spaceXs),
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        decoration: BoxDecoration(
+                          color: oppor.dangerContainer,
+                          borderRadius:
+                              BorderRadius.circular(AppConstants.radiusMd),
+                        ),
+                        child: Column(
+                          children: [
+                            Text(
+                              '${result.totalCount - result.correctCount}',
+                              style: context.textTheme.titleLarge?.copyWith(
+                                color: oppor.danger,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                            Text(
+                              'Missed',
+                              style: context.textTheme.labelSmall?.copyWith(
+                                color: oppor.danger,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppConstants.spaceXs),
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        decoration: BoxDecoration(
+                          color: oppor.oppositeContainer,
+                          borderRadius:
+                              BorderRadius.circular(AppConstants.radiusMd),
+                        ),
+                        child: Column(
+                          children: [
+                            Text(
+                              '${bestStreak}x',
+                              style: context.textTheme.titleLarge?.copyWith(
+                                color: oppor.oppositeAccent,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                            Text(
+                              'Best Streak',
+                              style: context.textTheme.labelSmall?.copyWith(
+                                color: oppor.oppositeAccent,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: AppConstants.spaceLg),
                 Wrap(

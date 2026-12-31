@@ -15,6 +15,8 @@ import '../widgets/metric_tile.dart';
 import '../widgets/progress_ring.dart';
 import '../widgets/section_header.dart';
 import '../widgets/word_comparison_banner.dart';
+import 'fill_blanks_screen.dart';
+import 'match_game_screen.dart';
 import 'splash_screen.dart';
 import 'word_detail_screen.dart';
 
@@ -293,11 +295,22 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   _QuickActionTile(
                     icon: Icons.quiz_rounded,
-                    title: 'Quick Quiz',
-                    subtitle: 'Test recall',
+                    title: 'MCQ Quiz',
+                    subtitle: '4-option test',
                     accentColor: oppor.oppositeAccent,
                     containerColor: oppor.oppositeContainer,
                     onTap: controller.openQuizTab,
+                  ),
+                  _QuickActionTile(
+                    icon: Icons.extension_rounded,
+                    title: 'Drag & Match',
+                    subtitle: 'Connect pairs',
+                    accentColor: oppor.success,
+                    containerColor: oppor.successContainer,
+                    onTap: () => showMatchGameScreen(
+                      context: context,
+                      controller: controller,
+                    ),
                   ),
                   _QuickActionTile(
                     icon: Icons.bookmark_rounded,
@@ -308,14 +321,6 @@ class _HomeScreenState extends State<HomeScreen> {
                     onTap: () => controller.openFlashcards(
                       filter: FlashcardDeckFilter.saved,
                     ),
-                  ),
-                  _QuickActionTile(
-                    icon: Icons.search_rounded,
-                    title: 'Explore All',
-                    subtitle: '${stats.totalPairs} pairs',
-                    accentColor: oppor.success,
-                    containerColor: oppor.successContainer,
-                    onTap: () => controller.setTab(1),
                   ),
                 ];
 
@@ -328,6 +333,74 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 );
               },
+            ),
+            const SizedBox(height: AppConstants.spaceSm),
+            // Highlighted Fill-in-the-Blanks quick practice banner
+            Card(
+              clipBehavior: Clip.antiAlias,
+              color: oppor.oppositeContainer.withValues(alpha: 0.48),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppConstants.radiusLg),
+                side: BorderSide(
+                  color: oppor.oppositeAccent.withValues(alpha: 0.28),
+                ),
+              ),
+              child: InkWell(
+                onTap: () => showFillBlanksScreen(
+                  context: context,
+                  controller: controller,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppConstants.spaceMd,
+                    vertical: AppConstants.spaceSm + 2,
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: oppor.oppositeAccent,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.edit_note_rounded,
+                          color: Colors.white,
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: AppConstants.spaceSm),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Fill in the Blanks Practice',
+                              style: context.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            Text(
+                              'Complete real-life sentences via Word Bank or Typing',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.textTheme.labelSmall?.copyWith(
+                                color: context.colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(
+                        Icons.arrow_forward_rounded,
+                        color: oppor.oppositeAccent,
+                        size: 20,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
             const SizedBox(height: AppConstants.spaceXl),
 

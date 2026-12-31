@@ -169,18 +169,47 @@ class OppositePairCard extends StatelessWidget {
                     color: context.colors.surfaceContainerLow,
                     borderRadius: BorderRadius.circular(AppConstants.radiusSm),
                   ),
-                  child: Text.rich(
-                    buildHighlightedSentence(
-                      text: '"${pair.wordExample}"',
-                      target: pair.word,
-                      baseStyle: baseExampleStyle,
-                      highlightStyle: baseExampleStyle.copyWith(
-                        color: oppor.wordAccent,
-                        fontWeight: FontWeight.w700,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'REAL-LIFE EXAMPLES',
+                        style: context.textTheme.labelSmall?.copyWith(
+                          color: context.colors.onSurfaceVariant,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 10,
+                          letterSpacing: 0.7,
+                        ),
                       ),
-                    ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+                      const SizedBox(height: 4),
+                      Text.rich(
+                        buildHighlightedSentence(
+                          text: '• "${pair.wordExample}"',
+                          target: pair.word,
+                          baseStyle: baseExampleStyle,
+                          highlightStyle: baseExampleStyle.copyWith(
+                            color: oppor.wordAccent,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 4),
+                      Text.rich(
+                        buildHighlightedSentence(
+                          text: '• "${pair.oppositeExample}"',
+                          target: pair.opposite,
+                          baseStyle: baseExampleStyle,
+                          highlightStyle: baseExampleStyle.copyWith(
+                            color: oppor.oppositeAccent,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
                   ),
                 ),
               ],

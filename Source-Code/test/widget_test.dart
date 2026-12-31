@@ -381,9 +381,18 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Saved card shows pronunciation inline before tapping
+    // Saved card shows pronunciation and BOTH real-life example sentences inline
     expect(find.textContaining('/hɒt/'), findsOneWidget);
     expect(find.textContaining('/koʊld/'), findsOneWidget);
+    expect(find.text('REAL-LIFE EXAMPLES'), findsOneWidget);
+    expect(
+      find.textContaining('the soup is very hot right now'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('a tall glass of cold lemonade'),
+      findsOneWidget,
+    );
 
     // Open Word Detail screen
     await tester.tap(find.text('Hot'));
@@ -431,5 +440,100 @@ void main() {
     controller.openFlashcards(difficulty: controller.allPairs.first.difficulty);
     await tester.pumpAndSettle();
     expect(find.text('Card 1 of 28'), findsOneWidget);
+  });
+
+  testWidgets('Interactive 4-option MCQ quiz presents A-D choices and feedback',
+      (tester) async {
+    final controller =
+        OpporController(repository: _InMemoryOppositeRepository());
+    await controller.initialize();
+    controller.setTab(3);
+
+    await tester.pumpWidget(
+      OpporApp(
+        controller: controller,
+        showSplash: false,
+        showOnboarding: false,
+        showAuth: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('4-Option MCQ'), findsOneWidget);
+    await tester.tap(find.text('Start Quiz'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Question 1 of 10'), findsOneWidget);
+    expect(find.text('A'), findsOneWidget);
+    expect(find.text('B'), findsOneWidget);
+    expect(find.text('C'), findsOneWidget);
+    expect(find.text('D'), findsOneWidget);
+    expect(find.text('Show meaning hint'), findsOneWidget);
+
+    await tester.tap(find.text('A'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Next Question'), findsOneWidget);
+    await tester.tap(find.text('Next Question'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Question 2 of 10'), findsOneWidget);
+  });
+
+  testWidgets('Drag & Match game launches from Quiz hub with two columns',
+      (tester) async {
+    final controller =
+        OpporController(repository: _InMemoryOppositeRepository());
+    await controller.initialize();
+    controller.setTab(3);
+
+    await tester.pumpWidget(
+      OpporApp(
+        controller: controller,
+        showSplash: false,
+        showOnboarding: false,
+        showAuth: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Drag & Match Game'), findsOneWidget);
+    await tester.tap(find.text('Drag & Match Game'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Drag & Match'), findsOneWidget);
+    expect(find.text('WORD'), findsOneWidget);
+    expect(find.text('OPPOSITE'), findsOneWidget);
+    expect(find.text('0/6'), findsOneWidget);
+  });
+
+  testWidgets('Fill in the Blanks opens with Word Bank and Type Answer modes',
+      (tester) async {
+    final controller =
+        OpporController(repository: _InMemoryOppositeRepository());
+    await controller.initialize();
+    controller.setTab(3);
+
+    await tester.pumpWidget(
+      OpporApp(
+        controller: controller,
+        showSplash: false,
+        showOnboarding: false,
+        showAuth: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Fill in the Blanks'), findsOneWidget);
+    await tester.tap(find.text('Fill in the Blanks'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Blank 1 of 8'), findsOneWidget);
+    expect(find.text('Word Bank'), findsOneWidget);
+    expect(find.text('Type Answer'), findsOneWidget);
+
+    await tester.tap(find.text('Type Answer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Check Answer'), findsOneWidget);
   });
 }

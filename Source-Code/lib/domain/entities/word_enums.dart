@@ -59,10 +59,10 @@ enum PartOfSpeech {
 }
 
 enum QuizMode {
-  mixed('mixed', 'Mixed Challenge', 'A balanced blend of all question types'),
-  wordToOpposite('word_to_opposite', 'Find the Opposite', 'Pick the matching antonym'),
+  wordToOpposite('word_to_opposite', '4-Option MCQ', 'Pick the opposite from 4 choices (A–D)'),
   fillInBlank('fill_in_blank', 'Context Blank', 'Choose the right word in a sentence'),
-  trueFalse('true_false', 'True or False', 'Judge whether two words are opposites');
+  trueFalse('true_false', 'True or False', 'Judge whether two words are opposites'),
+  mixed('mixed', 'Mixed Challenge', 'A balanced blend of all question types');
 
   const QuizMode(this.id, this.label, this.description);
 
