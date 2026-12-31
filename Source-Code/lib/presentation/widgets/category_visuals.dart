@@ -5,12 +5,12 @@ import '../../domain/entities/word_enums.dart';
 extension WordCategoryVisuals on WordCategory {
   IconData get icon {
     return switch (this) {
-      WordCategory.everyday => Icons.wb_sunny_outlined,
       WordCategory.emotions => Icons.sentiment_satisfied_alt_outlined,
       WordCategory.actions => Icons.bolt_outlined,
-      WordCategory.time => Icons.schedule_outlined,
-      WordCategory.academic => Icons.school_outlined,
       WordCategory.nature => Icons.park_outlined,
+      WordCategory.academic => Icons.school_outlined,
+      WordCategory.everyday => Icons.home_outlined,
+      WordCategory.time => Icons.schedule_outlined,
     };
   }
 
@@ -29,6 +29,47 @@ extension WordCategoryVisuals on WordCategory {
         isDark ? const Color(0xFF6ED0F2) : const Color(0xFF0E7490),
       WordCategory.nature =>
         isDark ? const Color(0xFF5ED4AD) : const Color(0xFF118A68),
+    };
+  }
+}
+
+extension DifficultyLevelVisuals on DifficultyLevel {
+  String get cefrBand {
+    return switch (this) {
+      DifficultyLevel.beginner => 'A1–A2',
+      DifficultyLevel.intermediate => 'B1–B2',
+      DifficultyLevel.advanced => 'C1–C2',
+    };
+  }
+
+  IconData get icon {
+    return switch (this) {
+      DifficultyLevel.beginner => Icons.spa_outlined,
+      DifficultyLevel.intermediate => Icons.trending_up_rounded,
+      DifficultyLevel.advanced => Icons.workspace_premium_outlined,
+    };
+  }
+
+  String get learningFocus {
+    return switch (this) {
+      DifficultyLevel.beginner =>
+        'Essential everyday opposites for confident basics.',
+      DifficultyLevel.intermediate =>
+        'Expressive contrasts for natural B1–B2 fluency.',
+      DifficultyLevel.advanced =>
+        'Nuanced academic and formal pairs for mastery.',
+    };
+  }
+
+  Color accentColor(Brightness brightness) {
+    final isDark = brightness == Brightness.dark;
+    return switch (this) {
+      DifficultyLevel.beginner =>
+        isDark ? const Color(0xFF5ED4AD) : const Color(0xFF118A68),
+      DifficultyLevel.intermediate =>
+        isDark ? const Color(0xFFF3B85A) : const Color(0xFFC47A12),
+      DifficultyLevel.advanced =>
+        isDark ? const Color(0xFFFF9B84) : const Color(0xFFD95338),
     };
   }
 }

@@ -664,7 +664,7 @@ class _InstantOppositeBanner extends StatelessWidget {
                     Text(
                       queryWord,
                       style: context.textTheme.headlineSmall?.copyWith(
-                        color: Colors.white.withValues(alpha: 0.88),
+                        color: Colors.white.withValues(alpha: 0.9),
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -682,9 +682,31 @@ class _InstantOppositeBanner extends StatelessWidget {
                     ),
                   ],
                 ),
+                const SizedBox(height: 4),
+                Text(
+                  '${queryWord == match.pair.opposite ? match.pair.oppositePhonetic : match.pair.wordPhonetic}'
+                  '  ↔  '
+                  '${answerWord == match.pair.opposite ? match.pair.oppositePhonetic : match.pair.wordPhonetic}'
+                  '  •  ${match.pair.partOfSpeech.abbreviation}',
+                  style: context.textTheme.labelMedium?.copyWith(
+                    color: Colors.white.withValues(alpha: 0.85),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
                 const SizedBox(height: 6),
                 Text(
-                  'Tap to view definitions, phonetics, examples & usage tip.',
+                  answerWord == match.pair.opposite
+                      ? match.pair.oppositeDefinition
+                      : match.pair.wordDefinition,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.textTheme.bodySmall?.copyWith(
+                    color: Colors.white.withValues(alpha: 0.9),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Tap to view full meanings, examples & pronunciation guide.',
                   style: context.textTheme.labelSmall?.copyWith(
                     color: Colors.white70,
                   ),

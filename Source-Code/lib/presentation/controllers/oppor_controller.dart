@@ -65,7 +65,12 @@ class OpporController extends ChangeNotifier {
   // Flashcard session preferences (passed when navigating from Home/Saved)
   FlashcardDeckFilter _flashcardDeckFilter = FlashcardDeckFilter.all;
   WordCategory? _flashcardCategory;
+  DifficultyLevel? _flashcardDifficulty;
   int _flashcardSessionToken = 0;
+
+  // Quiz preset preferences (passed when launching a level quiz from Home)
+  DifficultyLevel? _quizPresetDifficulty;
+  int _quizSessionToken = 0;
 
   // Getters
   bool get isInitialized => _isInitialized;
@@ -94,7 +99,11 @@ class OpporController extends ChangeNotifier {
 
   FlashcardDeckFilter get flashcardDeckFilter => _flashcardDeckFilter;
   WordCategory? get flashcardCategory => _flashcardCategory;
+  DifficultyLevel? get flashcardDifficulty => _flashcardDifficulty;
   int get flashcardSessionToken => _flashcardSessionToken;
+
+  DifficultyLevel? get quizPresetDifficulty => _quizPresetDifficulty;
+  int get quizSessionToken => _quizSessionToken;
 
   bool get hasActiveExploreFilters =>
       _searchQuery.trim().isNotEmpty ||
@@ -366,6 +375,15 @@ class OpporController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void openExploreWithDifficulty(DifficultyLevel difficulty) {
+    _exploreCategory = null;
+    _exploreDifficulty = difficulty;
+    _explorePos = null;
+    _searchQuery = '';
+    _selectedTabIndex = 1;
+    notifyListeners();
+  }
+
   void openExploreWithQuery(String query) {
     final trimmed = query.trim();
     _exploreCategory = null;
@@ -410,11 +428,20 @@ class OpporController extends ChangeNotifier {
   void openFlashcards({
     FlashcardDeckFilter filter = FlashcardDeckFilter.all,
     WordCategory? category,
+    DifficultyLevel? difficulty,
   }) {
     _flashcardDeckFilter = filter;
     _flashcardCategory = category;
+    _flashcardDifficulty = difficulty;
     _flashcardSessionToken++;
     _selectedTabIndex = 2;
+    notifyListeners();
+  }
+
+  void openQuizWithDifficulty(DifficultyLevel? difficulty) {
+    _quizPresetDifficulty = difficulty;
+    _quizSessionToken++;
+    _selectedTabIndex = 3;
     notifyListeners();
   }
 
@@ -507,6 +534,13 @@ class OpporController extends ChangeNotifier {
       .where((pair) => pair.category == category && _masteredIds.contains(pair.id))
       .length;
 
+  int countByDifficulty(DifficultyLevel level) =>
+      _allPairs.where((pair) => pair.difficulty == level).length;
+
+  int masteredCountByDifficulty(DifficultyLevel level) => _allPairs
+      .where((pair) => pair.difficulty == level && _masteredIds.contains(pair.id))
+      .length;
+
   OppositePair? findById(String id) {
     for (final pair in _allPairs) {
       if (pair.id == id) return pair;
@@ -519,6 +553,7 @@ class OpporController extends ChangeNotifier {
   List<OppositePair> buildFlashcardDeck({
     required FlashcardDeckFilter filter,
     WordCategory? category,
+    DifficultyLevel? difficulty,
     bool shuffle = false,
   }) {
     final Set<String>? onlyIds = switch (filter) {
@@ -534,6 +569,7 @@ class OpporController extends ChangeNotifier {
     final deck = _filterUseCase(
       pairs: _allPairs,
       category: category,
+      difficulty: difficulty,
       onlyIds: onlyIds,
       excludeIds: excludeIds,
       sortOrder: PairSortOrder.alphabetical,

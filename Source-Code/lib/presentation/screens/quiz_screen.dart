@@ -33,6 +33,7 @@ class _QuizScreenState extends State<QuizScreen> {
   bool _savedOnly = false;
 
   // Active quiz state
+  int _lastQuizToken = -1;
   List<QuizQuestion> _questions = const <QuizQuestion>[];
   int _currentIndex = 0;
   int? _selectedOptionIndex;
@@ -40,6 +41,23 @@ class _QuizScreenState extends State<QuizScreen> {
   int _correctCount = 0;
   final List<QuizAnswerRecord> _answers = <QuizAnswerRecord>[];
   QuizResult? _lastResult;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncPresetIfNeeded();
+  }
+
+  void _syncPresetIfNeeded() {
+    final token = widget.controller.quizSessionToken;
+    if (token == _lastQuizToken) return;
+    _lastQuizToken = token;
+    if (token > 0) {
+      _selectedDifficulty = widget.controller.quizPresetDifficulty;
+      _savedOnly = false;
+      _stage = _QuizStage.setup;
+    }
+  }
 
   void _startQuiz() {
     final generated = widget.controller.createQuiz(
@@ -155,6 +173,9 @@ class _QuizScreenState extends State<QuizScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.controller.quizSessionToken != _lastQuizToken) {
+      _syncPresetIfNeeded();
+    }
     return SafeArea(
       child: ResponsiveContent(
         maxWidth: 780,

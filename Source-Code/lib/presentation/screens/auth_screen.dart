@@ -219,7 +219,7 @@ class _AuthBrandShowcase extends StatelessWidget {
                   ),
                   const SizedBox(height: AppConstants.spaceMd),
                   Text(
-                    'Study 60+ curated English opposite word pairs with real sentences, flip 3D flashcards, and track your mastery offline.',
+                    'Study 72 curated English opposite word pairs with real sentences, flip 3D flashcards, and track your mastery offline.',
                     style: context.textTheme.bodyLarge?.copyWith(
                       color: Colors.white.withValues(alpha: 0.85),
                       height: 1.5,

@@ -77,9 +77,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         subtitle:
             'Explore curated opposite word pairs with plain definitions, pronunciation guides, real sentences, and usage tips.',
         highlights: const <String>[
-          '60+ curated pairs',
+          '72 curated pairs',
           'Paired examples',
-          '6 topic categories',
+          '6 rich categories',
         ],
         accent: oppor.wordAccent,
         container: oppor.wordContainer,
@@ -1012,7 +1012,7 @@ class _MasterIllustration extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         _MiniProgressRow(
-                          label: 'Everyday',
+                          label: 'Daily Life',
                           value: 0.95,
                           color: oppor.wordAccent,
                         ),
@@ -1024,7 +1024,7 @@ class _MasterIllustration extends StatelessWidget {
                         ),
                         const SizedBox(height: 10),
                         _MiniProgressRow(
-                          label: 'Academic',
+                          label: 'Education',
                           value: 0.65,
                           color: oppor.success,
                         ),

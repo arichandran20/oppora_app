@@ -31,6 +31,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final TextEditingController _quickSearchController = TextEditingController();
+  int _dailyOffset = 0;
 
   static const List<String> _trendingQueries = <String>[
     'Brave',
@@ -68,7 +69,11 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final controller = widget.controller;
     final stats = controller.stats;
-    final wordOfDay = controller.wordOfTheDay;
+    final allPairs = controller.allPairs;
+    final dailyBaseIndex = allPairs.indexOf(controller.wordOfTheDay);
+    final wordOfDay = _dailyOffset == 0
+        ? controller.wordOfTheDay
+        : allPairs[(dailyBaseIndex + _dailyOffset) % allPairs.length];
     final oppor = context.opporColors;
     final brightness = Theme.of(context).brightness;
     final user = controller.currentUser;
@@ -233,10 +238,12 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: AppConstants.spaceXl),
 
-            // ── 5. Daily Word Pair Spotlight ─────────────────────────────
+            // ── 5. Daily Opposite Word Spotlight ─────────────────────────
             SectionHeader(
-              title: 'Daily Word Pair',
-              subtitle: 'Deepen one contrast with real usage today',
+              title: 'Daily Opposite Word',
+              subtitle: _dailyOffset == 0
+                  ? 'Today\'s featured pair with meanings & examples'
+                  : 'Bonus featured pick — tap "Today" to reset',
               actionLabel: 'Study details',
               onAction: () => showWordDetailScreen(
                 context: context,
@@ -247,10 +254,13 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: AppConstants.spaceSm),
             _DailyWordSpotlightCard(
               pair: wordOfDay,
+              isTodayPick: _dailyOffset == 0,
               isSaved: controller.isSaved(wordOfDay.id),
               isMastered: controller.isMastered(wordOfDay.id),
               onToggleSaved: () => controller.toggleSaved(wordOfDay.id),
               onToggleMastered: () => controller.toggleMastered(wordOfDay.id),
+              onNextPair: () => setState(() => _dailyOffset++),
+              onResetToday: () => setState(() => _dailyOffset = 0),
               onOpen: () => showWordDetailScreen(
                 context: context,
                 controller: controller,
@@ -315,6 +325,46 @@ class _HomeScreenState extends State<HomeScreen> {
                   children: [
                     for (final tile in actions)
                       SizedBox(width: cardWidth, child: tile),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: AppConstants.spaceXl),
+
+            // ── 6.5 Learning Levels (Beginner, Intermediate, Advanced) ────
+            const SectionHeader(
+              title: 'Learning Levels',
+              subtitle: 'Progress step-by-step from basics to fluency',
+            ),
+            const SizedBox(height: AppConstants.spaceSm),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final columns = constraints.maxWidth >= 820 ? 3 : 1;
+                const spacing = AppConstants.spaceSm;
+                final width =
+                    (constraints.maxWidth - spacing * (columns - 1)) / columns;
+
+                return Wrap(
+                  spacing: spacing,
+                  runSpacing: spacing,
+                  children: [
+                    for (final level in DifficultyLevel.values)
+                      SizedBox(
+                        width: width,
+                        child: _LearningLevelCard(
+                          level: level,
+                          total: controller.countByDifficulty(level),
+                          mastered: controller.masteredCountByDifficulty(level),
+                          accentColor: level.accentColor(brightness),
+                          onStudy: () =>
+                              controller.openExploreWithDifficulty(level),
+                          onFlashcards: () => controller.openFlashcards(
+                            difficulty: level,
+                          ),
+                          onQuiz: () =>
+                              controller.openQuizWithDifficulty(level),
+                        ),
+                      ),
                   ],
                 );
               },
@@ -1070,18 +1120,24 @@ class _ProgressHeroCard extends StatelessWidget {
 class _DailyWordSpotlightCard extends StatelessWidget {
   const _DailyWordSpotlightCard({
     required this.pair,
+    required this.isTodayPick,
     required this.isSaved,
     required this.isMastered,
     required this.onToggleSaved,
     required this.onToggleMastered,
+    required this.onNextPair,
+    required this.onResetToday,
     required this.onOpen,
   });
 
   final OppositePair pair;
+  final bool isTodayPick;
   final bool isSaved;
   final bool isMastered;
   final VoidCallback onToggleSaved;
   final VoidCallback onToggleMastered;
+  final VoidCallback onNextPair;
+  final VoidCallback onResetToday;
   final VoidCallback onOpen;
 
   @override
@@ -1089,6 +1145,7 @@ class _DailyWordSpotlightCard extends StatelessWidget {
     final oppor = context.opporColors;
     final exampleStyle = context.textTheme.bodyMedium?.copyWith(
           color: context.colors.onSurface,
+          height: 1.42,
         ) ??
         const TextStyle();
 
@@ -1123,7 +1180,7 @@ class _DailyWordSpotlightCard extends StatelessWidget {
                         ),
                         const SizedBox(width: 4),
                         Text(
-                          'TODAY',
+                          isTodayPick ? 'TODAY' : 'BONUS PICK',
                           style: context.textTheme.labelSmall?.copyWith(
                             color: oppor.wordAccent,
                             fontWeight: FontWeight.w800,
@@ -1148,6 +1205,12 @@ class _DailyWordSpotlightCard extends StatelessWidget {
                     ),
                   ),
                   IconButton(
+                    tooltip: 'Show another opposite pair',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: onNextPair,
+                    icon: const Icon(Icons.refresh_rounded, size: 20),
+                  ),
+                  IconButton(
                     tooltip: isSaved ? 'Remove bookmark' : 'Save pair',
                     visualDensity: VisualDensity.compact,
                     onPressed: onToggleSaved,
@@ -1164,7 +1227,105 @@ class _DailyWordSpotlightCard extends StatelessWidget {
               ),
               const SizedBox(height: AppConstants.spaceSm),
               WordComparisonBanner(pair: pair),
-              const SizedBox(height: AppConstants.spaceSm),
+              const SizedBox(height: AppConstants.spaceMd),
+
+              // Meanings section (both word & opposite)
+              Text(
+                'MEANINGS',
+                style: context.textTheme.labelSmall?.copyWith(
+                  color: context.colors.onSurfaceVariant,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.8,
+                ),
+              ),
+              const SizedBox(height: 6),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final wordMeaning = Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(AppConstants.spaceSm),
+                    decoration: BoxDecoration(
+                      color: oppor.wordContainer.withValues(alpha: 0.45),
+                      borderRadius: BorderRadius.circular(AppConstants.radiusSm),
+                      border: Border.all(
+                        color: oppor.wordAccent.withValues(alpha: 0.16),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          pair.word,
+                          style: context.textTheme.labelLarge?.copyWith(
+                            color: oppor.wordAccent,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          pair.wordDefinition,
+                          style: context.textTheme.bodySmall?.copyWith(
+                            color: context.colors.onSurface,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                  final oppMeaning = Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(AppConstants.spaceSm),
+                    decoration: BoxDecoration(
+                      color: oppor.oppositeContainer.withValues(alpha: 0.45),
+                      borderRadius: BorderRadius.circular(AppConstants.radiusSm),
+                      border: Border.all(
+                        color: oppor.oppositeAccent.withValues(alpha: 0.16),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          pair.opposite,
+                          style: context.textTheme.labelLarge?.copyWith(
+                            color: oppor.oppositeAccent,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          pair.oppositeDefinition,
+                          style: context.textTheme.bodySmall?.copyWith(
+                            color: context.colors.onSurface,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+
+                  if (constraints.maxWidth >= 560) {
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: wordMeaning),
+                        const SizedBox(width: AppConstants.spaceXs),
+                        Expanded(child: oppMeaning),
+                      ],
+                    );
+                  }
+                  return Column(
+                    children: [
+                      wordMeaning,
+                      const SizedBox(height: AppConstants.spaceXs),
+                      oppMeaning,
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: AppConstants.spaceMd),
+
+              // Example Sentences section
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(AppConstants.spaceSm),
@@ -1175,6 +1336,15 @@ class _DailyWordSpotlightCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Text(
+                      'EXAMPLE SENTENCES',
+                      style: context.textTheme.labelSmall?.copyWith(
+                        color: context.colors.onSurfaceVariant,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.8,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
                     Text.rich(
                       buildHighlightedSentence(
                         text: '"${pair.wordExample}"',
@@ -1202,20 +1372,48 @@ class _DailyWordSpotlightCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: AppConstants.spaceSm),
+
+              // Usage tip + actions row
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Icon(
+                      Icons.tips_and_updates_outlined,
+                      size: 16,
+                      color: oppor.warning,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       pair.usageTip,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: context.textTheme.bodySmall?.copyWith(
                         color: context.colors.onSurfaceVariant,
-                        fontStyle: FontStyle.italic,
                       ),
                     ),
                   ),
-                  const SizedBox(width: AppConstants.spaceXs),
+                ],
+              ),
+              const SizedBox(height: AppConstants.spaceSm),
+              Row(
+                children: [
+                  if (!isTodayPick)
+                    TextButton.icon(
+                      onPressed: onResetToday,
+                      style: TextButton.styleFrom(
+                        minimumSize: Size.zero,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      icon: const Icon(Icons.today_rounded, size: 16),
+                      label: const Text('Today'),
+                    ),
+                  const Spacer(),
                   TextButton.icon(
                     onPressed: onToggleMastered,
                     style: TextButton.styleFrom(
@@ -1420,6 +1618,189 @@ class _CategoryMasteryCard extends StatelessWidget {
                   backgroundColor: accentColor.withValues(alpha: 0.12),
                   valueColor: AlwaysStoppedAnimation<Color>(accentColor),
                 ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LearningLevelCard extends StatelessWidget {
+  const _LearningLevelCard({
+    required this.level,
+    required this.total,
+    required this.mastered,
+    required this.accentColor,
+    required this.onStudy,
+    required this.onFlashcards,
+    required this.onQuiz,
+  });
+
+  final DifficultyLevel level;
+  final int total;
+  final int mastered;
+  final Color accentColor;
+  final VoidCallback onStudy;
+  final VoidCallback onFlashcards;
+  final VoidCallback onQuiz;
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = total == 0 ? 0.0 : mastered / total;
+    final pct = (progress * 100).round();
+
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppConstants.radiusLg),
+        side: BorderSide(color: accentColor.withValues(alpha: 0.28)),
+      ),
+      child: InkWell(
+        onTap: onStudy,
+        child: Padding(
+          padding: const EdgeInsets.all(AppConstants.spaceMd),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: accentColor.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(level.icon, color: accentColor, size: 22),
+                  ),
+                  const SizedBox(width: AppConstants.spaceSm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                level.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: accentColor.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(
+                                  AppConstants.radiusPill,
+                                ),
+                              ),
+                              child: Text(
+                                level.cefrBand,
+                                style: context.textTheme.labelSmall?.copyWith(
+                                  color: accentColor,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 10,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '$mastered / $total pairs mastered',
+                          style: context.textTheme.labelSmall?.copyWith(
+                            color: context.colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Text(
+                    '$pct%',
+                    style: context.textTheme.labelLarge?.copyWith(
+                      color: accentColor,
+                      fontWeight: FontWeight.w900,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppConstants.spaceXs),
+              Text(
+                level.learningFocus,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: context.textTheme.bodySmall?.copyWith(
+                  color: context.colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: AppConstants.spaceSm),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(AppConstants.radiusPill),
+                child: LinearProgressIndicator(
+                  value: progress,
+                  minHeight: 6,
+                  backgroundColor: accentColor.withValues(alpha: 0.12),
+                  valueColor: AlwaysStoppedAnimation<Color>(accentColor),
+                ),
+              ),
+              const SizedBox(height: AppConstants.spaceSm),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: onStudy,
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 38),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        foregroundColor: accentColor,
+                        side: BorderSide(
+                          color: accentColor.withValues(alpha: 0.4),
+                        ),
+                      ),
+                      child: const Text('Study'),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: FilledButton.tonal(
+                      onPressed: onFlashcards,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 38),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        backgroundColor: accentColor.withValues(alpha: 0.14),
+                        foregroundColor: accentColor,
+                      ),
+                      child: const Text('Cards'),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: onQuiz,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 38),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        backgroundColor: accentColor,
+                        foregroundColor:
+                            Theme.of(context).brightness == Brightness.dark
+                                ? const Color(0xFF0E121B)
+                                : Colors.white,
+                      ),
+                      child: const Text('Quiz'),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

@@ -37,6 +37,7 @@ class FlashcardsScreen extends StatefulWidget {
 class _FlashcardsScreenState extends State<FlashcardsScreen> {
   FlashcardDeckFilter _deckFilter = FlashcardDeckFilter.all;
   WordCategory? _categoryFilter;
+  DifficultyLevel? _difficultyFilter;
   List<OppositePair> _deck = const <OppositePair>[];
   List<OppositePair> _missedPairs = <OppositePair>[];
   final List<_GradeHistoryEntry> _history = <_GradeHistoryEntry>[];
@@ -69,6 +70,7 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> {
       _lastSeenToken = token;
       _deckFilter = widget.controller.flashcardDeckFilter;
       _categoryFilter = widget.controller.flashcardCategory;
+      _difficultyFilter = widget.controller.flashcardDifficulty;
       _rebuildDeck();
     }
   }
@@ -78,6 +80,7 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> {
         widget.controller.buildFlashcardDeck(
           filter: _deckFilter,
           category: _categoryFilter,
+          difficulty: _difficultyFilter,
           shuffle: _shuffleEnabled,
         );
     _deck = built;
@@ -105,6 +108,14 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> {
     if (_categoryFilter == category) return;
     setState(() {
       _categoryFilter = category;
+      _rebuildDeck();
+    });
+  }
+
+  void _setDifficulty(DifficultyLevel? difficulty) {
+    if (_difficultyFilter == difficulty) return;
+    setState(() {
+      _difficultyFilter = difficulty;
       _rebuildDeck();
     });
   }
@@ -312,6 +323,40 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> {
               selectedCategory: _categoryFilter,
               onSelected: _setCategory,
             ),
+            const SizedBox(height: 6),
+
+            // Learning level filter chips (Beginner / Intermediate / Advanced)
+            SizedBox(
+              height: 40,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppConstants.spaceLg,
+                ),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: AppConstants.spaceXs),
+                    child: ChoiceChip(
+                      label: const Text('All Levels'),
+                      visualDensity: VisualDensity.compact,
+                      selected: _difficultyFilter == null,
+                      onSelected: (_) => _setDifficulty(null),
+                    ),
+                  ),
+                  for (final level in DifficultyLevel.values)
+                    Padding(
+                      padding: const EdgeInsets.only(right: AppConstants.spaceXs),
+                      child: ChoiceChip(
+                        label: Text(level.label),
+                        visualDensity: VisualDensity.compact,
+                        selected: _difficultyFilter == level,
+                        onSelected: (selected) =>
+                            _setDifficulty(selected ? level : null),
+                      ),
+                    ),
+                ],
+              ),
+            ),
 
             // Progress bar & live session tally
             if (hasCards)
@@ -381,6 +426,7 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> {
                         setState(() {
                           _deckFilter = FlashcardDeckFilter.all;
                           _categoryFilter = null;
+                          _difficultyFilter = null;
                           _rebuildDeck();
                         });
                       },

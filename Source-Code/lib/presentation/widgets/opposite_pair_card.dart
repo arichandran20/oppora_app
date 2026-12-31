@@ -46,33 +46,48 @@ class OppositePairCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Top row: word ↔ opposite + bookmark action
+              // Top row: word + IPA ↔ opposite + IPA + bookmark action
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 6,
-                      runSpacing: 4,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          pair.word,
-                          style: context.textTheme.titleMedium?.copyWith(
-                            color: oppor.wordAccent,
-                            fontWeight: FontWeight.w800,
-                          ),
+                        Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 6,
+                          runSpacing: 2,
+                          children: [
+                            Text(
+                              pair.word,
+                              style: context.textTheme.titleMedium?.copyWith(
+                                color: oppor.wordAccent,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            Icon(
+                              Icons.compare_arrows_rounded,
+                              size: 16,
+                              color: context.colors.onSurfaceVariant,
+                            ),
+                            Text(
+                              pair.opposite,
+                              style: context.textTheme.titleMedium?.copyWith(
+                                color: oppor.oppositeAccent,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
                         ),
-                        Icon(
-                          Icons.compare_arrows_rounded,
-                          size: 16,
-                          color: context.colors.onSurfaceVariant,
-                        ),
+                        const SizedBox(height: 2),
                         Text(
-                          pair.opposite,
-                          style: context.textTheme.titleMedium?.copyWith(
-                            color: oppor.oppositeAccent,
-                            fontWeight: FontWeight.w800,
+                          '${pair.wordPhonetic}  •  ${pair.oppositePhonetic}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.textTheme.labelSmall?.copyWith(
+                            color: context.colors.onSurfaceVariant,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                       ],
@@ -99,15 +114,48 @@ class OppositePairCard extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
-              // Definition snippet
-              Text(
-                '${pair.partOfSpeech.abbreviation}  ${pair.wordDefinition}',
+              const SizedBox(height: 8),
+              // Both concise meanings for quick comparison
+              Text.rich(
+                TextSpan(
+                  style: context.textTheme.bodySmall?.copyWith(
+                    color: context.colors.onSurface,
+                    height: 1.38,
+                  ),
+                  children: [
+                    TextSpan(
+                      text: '${pair.partOfSpeech.abbreviation} ${pair.word}: ',
+                      style: TextStyle(
+                        color: oppor.wordAccent,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    TextSpan(text: pair.wordDefinition),
+                  ],
+                ),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: context.textTheme.bodyMedium?.copyWith(
-                  color: context.colors.onSurface,
+              ),
+              const SizedBox(height: 3),
+              Text.rich(
+                TextSpan(
+                  style: context.textTheme.bodySmall?.copyWith(
+                    color: context.colors.onSurfaceVariant,
+                    height: 1.38,
+                  ),
+                  children: [
+                    TextSpan(
+                      text: '${pair.opposite}: ',
+                      style: TextStyle(
+                        color: oppor.oppositeAccent,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    TextSpan(text: pair.oppositeDefinition),
+                  ],
                 ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
               if (showExample) ...[
                 const SizedBox(height: AppConstants.spaceSm),

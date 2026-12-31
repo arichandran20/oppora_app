@@ -1,10 +1,10 @@
 enum WordCategory {
-  everyday('everyday', 'Everyday', 'Daily essentials & common descriptions'),
   emotions('emotions', 'Emotions', 'Feelings, traits & social tone'),
   actions('actions', 'Actions', 'Verbs of motion, change & choice'),
-  time('time', 'Time & Change', 'Duration, sequence & frequency'),
-  academic('academic', 'Academic', 'Logic, reasoning & formal prose'),
-  nature('nature', 'Nature & Space', 'Physical world, texture & shape');
+  nature('nature', 'Nature', 'Physical world, weather & space'),
+  academic('academic', 'Education', 'School, study, logic & formal prose'),
+  everyday('everyday', 'Daily Life', 'Everyday routines & common descriptions'),
+  time('time', 'Time & Change', 'Duration, sequence & frequency');
 
   const WordCategory(this.id, this.label, this.description);
 

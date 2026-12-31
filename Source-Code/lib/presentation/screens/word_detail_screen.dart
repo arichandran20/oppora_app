@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/app_constants.dart';
@@ -10,8 +11,8 @@ import '../widgets/category_visuals.dart';
 import '../widgets/difficulty_badge.dart';
 import '../widgets/word_comparison_banner.dart';
 
-/// Opens a full detail view for an [OppositePair] (page push on compact,
-/// clean rounded modal/page on wider layouts).
+/// Opens a full detail view displaying the selected word with its opposite,
+/// meanings, IPA pronunciation guide, contextual examples, and usage tips.
 Future<void> showWordDetailScreen({
   required BuildContext context,
   required OpporController controller,
@@ -48,16 +49,19 @@ class WordDetailScreen extends StatefulWidget {
 class _WordDetailScreenState extends State<WordDetailScreen> {
   late int _currentIndex;
   bool _swapped = false;
+  String? _activePronouncedWord;
 
   @override
   void initState() {
     super.initState();
-    final found = widget.sequence.indexWhere((p) => p.id == widget.initialPair.id);
+    final found =
+        widget.sequence.indexWhere((p) => p.id == widget.initialPair.id);
     _currentIndex = found >= 0 ? found : 0;
   }
 
-  OppositePair get _basePair =>
-      widget.sequence.isNotEmpty ? widget.sequence[_currentIndex] : widget.initialPair;
+  OppositePair get _basePair => widget.sequence.isNotEmpty
+      ? widget.sequence[_currentIndex]
+      : widget.initialPair;
 
   void _step(int delta) {
     final next = _currentIndex + delta;
@@ -65,6 +69,47 @@ class _WordDetailScreenState extends State<WordDetailScreen> {
     setState(() {
       _currentIndex = next;
       _swapped = false;
+      _activePronouncedWord = null;
+    });
+  }
+
+  Future<void> _copyToClipboard(String text, String message) async {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+  }
+
+  void _showPronunciationCue(String word, String phonetic) {
+    setState(() => _activePronouncedWord = word);
+    final stressNote = phonetic.contains('ˈ')
+        ? 'Stress the syllable right after ˈ.'
+        : 'Pronounce evenly in one crisp beat.';
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('$word  $phonetic  —  $stressNote'),
+          action: SnackBarAction(
+            label: 'Copy IPA',
+            onPressed: () =>
+                _copyToClipboard('$word $phonetic', 'Copied "$word $phonetic"'),
+          ),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+
+    Future<void>.delayed(const Duration(milliseconds: 900), () {
+      if (mounted && _activePronouncedWord == word) {
+        setState(() => _activePronouncedWord = null);
+      }
     });
   }
 
@@ -84,6 +129,15 @@ class _WordDetailScreenState extends State<WordDetailScreen> {
           appBar: AppBar(
             title: Text('${basePair.word} ↔ ${basePair.opposite}'),
             actions: [
+              IconButton(
+                tooltip: 'Copy word pair & meanings',
+                onPressed: () => _copyToClipboard(
+                  '${pair.word} ${pair.wordPhonetic}: ${pair.wordDefinition}\n'
+                  'Opposite — ${pair.opposite} ${pair.oppositePhonetic}: ${pair.oppositeDefinition}',
+                  'Copied "${pair.word} ↔ ${pair.opposite}" with meanings',
+                ),
+                icon: const Icon(Icons.copy_rounded, size: 20),
+              ),
               IconButton(
                 tooltip: 'Swap word order',
                 onPressed: () => setState(() => _swapped = !_swapped),
@@ -119,7 +173,7 @@ class _WordDetailScreenState extends State<WordDetailScreen> {
           ),
           body: SafeArea(
             child: ResponsiveContent(
-              maxWidth: 820,
+              maxWidth: 860,
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(
                   AppConstants.spaceLg,
@@ -178,15 +232,23 @@ class _WordDetailScreenState extends State<WordDetailScreen> {
                   ),
                   const SizedBox(height: AppConstants.spaceMd),
 
-                  // Side-by-side comparison hero
+                  // Side-by-side comparison hero (Word + IPA ↔ Opposite + IPA)
                   WordComparisonBanner(pair: pair),
+                  const SizedBox(height: AppConstants.spaceMd),
+
+                  // Dedicated Pronunciation Guide card
+                  _PronunciationCompareCard(
+                    pair: pair,
+                    activeWord: _activePronouncedWord,
+                    onTapWord: _showPronunciationCue,
+                  ),
                   const SizedBox(height: AppConstants.spaceLg),
 
-                  // Responsive side-by-side definitions & examples
+                  // Responsive side-by-side meanings, pronunciation & examples
                   LayoutBuilder(
                     builder: (context, constraints) {
                       final wordCard = _WordMeaningCard(
-                        badge: 'WORD',
+                        badge: 'SELECTED WORD',
                         word: pair.word,
                         phonetic: pair.wordPhonetic,
                         definition: pair.wordDefinition,
@@ -194,9 +256,14 @@ class _WordDetailScreenState extends State<WordDetailScreen> {
                         synonyms: pair.wordSynonyms,
                         accentColor: oppor.wordAccent,
                         containerColor: oppor.wordContainer,
+                        isHighlightingSound: _activePronouncedWord == pair.word,
+                        onPronounce: () => _showPronunciationCue(
+                          pair.word,
+                          pair.wordPhonetic,
+                        ),
                       );
                       final oppCard = _WordMeaningCard(
-                        badge: 'OPPOSITE',
+                        badge: 'OPPOSITE WORD',
                         word: pair.opposite,
                         phonetic: pair.oppositePhonetic,
                         definition: pair.oppositeDefinition,
@@ -204,6 +271,12 @@ class _WordDetailScreenState extends State<WordDetailScreen> {
                         synonyms: pair.oppositeSynonyms,
                         accentColor: oppor.oppositeAccent,
                         containerColor: oppor.oppositeContainer,
+                        isHighlightingSound:
+                            _activePronouncedWord == pair.opposite,
+                        onPronounce: () => _showPronunciationCue(
+                          pair.opposite,
+                          pair.oppositePhonetic,
+                        ),
                       );
 
                       if (constraints.maxWidth >= 640) {
@@ -341,13 +414,14 @@ class _WordDetailScreenState extends State<WordDetailScreen> {
                       ),
                     ),
                     child: ResponsiveContent(
-                      maxWidth: 820,
+                      maxWidth: 860,
                       child: Row(
                         children: [
                           OutlinedButton.icon(
                             onPressed:
                                 _currentIndex > 0 ? () => _step(-1) : null,
-                            icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                            icon:
+                                const Icon(Icons.arrow_back_rounded, size: 18),
                             label: const Text('Previous'),
                           ),
                           const Spacer(),
@@ -355,7 +429,9 @@ class _WordDetailScreenState extends State<WordDetailScreen> {
                             '${_currentIndex + 1} / ${widget.sequence.length}',
                             style: context.textTheme.labelLarge?.copyWith(
                               color: context.colors.onSurfaceVariant,
-                              fontFeatures: const [FontFeature.tabularFigures()],
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                           const Spacer(),
@@ -363,7 +439,10 @@ class _WordDetailScreenState extends State<WordDetailScreen> {
                             onPressed: _currentIndex < widget.sequence.length - 1
                                 ? () => _step(1)
                                 : null,
-                            icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+                            icon: const Icon(
+                              Icons.arrow_forward_rounded,
+                              size: 18,
+                            ),
                             label: const Text('Next'),
                           ),
                         ],
@@ -378,6 +457,158 @@ class _WordDetailScreenState extends State<WordDetailScreen> {
   }
 }
 
+class _PronunciationCompareCard extends StatelessWidget {
+  const _PronunciationCompareCard({
+    required this.pair,
+    required this.activeWord,
+    required this.onTapWord,
+  });
+
+  final OppositePair pair;
+  final String? activeWord;
+  final void Function(String word, String phonetic) onTapWord;
+
+  @override
+  Widget build(BuildContext context) {
+    final oppor = context.opporColors;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppConstants.spaceMd),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.record_voice_over_rounded,
+                  size: 18,
+                  color: oppor.wordAccent,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  'PRONUNCIATION GUIDE (IPA)',
+                  style: context.textTheme.labelSmall?.copyWith(
+                    color: oppor.wordAccent,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.9,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppConstants.spaceSm),
+            Row(
+              children: [
+                Expanded(
+                  child: _PronunciationPillButton(
+                    word: pair.word,
+                    phonetic: pair.wordPhonetic,
+                    accentColor: oppor.wordAccent,
+                    containerColor: oppor.wordContainer,
+                    isActive: activeWord == pair.word,
+                    onTap: () => onTapWord(pair.word, pair.wordPhonetic),
+                  ),
+                ),
+                const SizedBox(width: AppConstants.spaceSm),
+                Expanded(
+                  child: _PronunciationPillButton(
+                    word: pair.opposite,
+                    phonetic: pair.oppositePhonetic,
+                    accentColor: oppor.oppositeAccent,
+                    containerColor: oppor.oppositeContainer,
+                    isActive: activeWord == pair.opposite,
+                    onTap: () =>
+                        onTapWord(pair.opposite, pair.oppositePhonetic),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Tip: "ˈ" marks the stressed syllable and "ː" indicates a longer vowel sound. Tap either word to inspect & copy its IPA.',
+              style: context.textTheme.labelSmall?.copyWith(
+                color: context.colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PronunciationPillButton extends StatelessWidget {
+  const _PronunciationPillButton({
+    required this.word,
+    required this.phonetic,
+    required this.accentColor,
+    required this.containerColor,
+    required this.isActive,
+    required this.onTap,
+  });
+
+  final String word;
+  final String phonetic;
+  final Color accentColor;
+  final Color containerColor;
+  final bool isActive;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: isActive ? accentColor : containerColor.withValues(alpha: 0.72),
+      borderRadius: BorderRadius.circular(AppConstants.radiusMd),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppConstants.radiusMd),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppConstants.spaceSm,
+            vertical: 10,
+          ),
+          child: Row(
+            children: [
+              Icon(
+                isActive ? Icons.graphic_eq_rounded : Icons.volume_up_rounded,
+                size: 18,
+                color: isActive ? Colors.white : accentColor,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      word,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.textTheme.labelLarge?.copyWith(
+                        color: isActive ? Colors.white : accentColor,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      phonetic,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.textTheme.labelSmall?.copyWith(
+                        color: isActive
+                            ? Colors.white.withValues(alpha: 0.9)
+                            : context.colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _WordMeaningCard extends StatelessWidget {
   const _WordMeaningCard({
     required this.badge,
@@ -388,6 +619,8 @@ class _WordMeaningCard extends StatelessWidget {
     required this.synonyms,
     required this.accentColor,
     required this.containerColor,
+    required this.isHighlightingSound,
+    required this.onPronounce,
   });
 
   final String badge;
@@ -398,6 +631,8 @@ class _WordMeaningCard extends StatelessWidget {
   final List<String> synonyms;
   final Color accentColor;
   final Color containerColor;
+  final bool isHighlightingSound;
+  final VoidCallback onPronounce;
 
   @override
   Widget build(BuildContext context) {
@@ -429,20 +664,26 @@ class _WordMeaningCard extends StatelessWidget {
                     style: context.textTheme.labelSmall?.copyWith(
                       color: accentColor,
                       fontWeight: FontWeight.w800,
-                      letterSpacing: 0.8,
+                      letterSpacing: 0.7,
                     ),
                   ),
                 ),
-                const SizedBox(width: AppConstants.spaceXs),
-                Text(
-                  phonetic,
-                  style: context.textTheme.bodySmall?.copyWith(
-                    color: context.colors.onSurfaceVariant,
+                const Spacer(),
+                IconButton(
+                  tooltip: 'Pronunciation guide for $word',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: onPronounce,
+                  icon: Icon(
+                    isHighlightingSound
+                        ? Icons.graphic_eq_rounded
+                        : Icons.volume_up_outlined,
+                    size: 20,
+                    color: accentColor,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: AppConstants.spaceSm),
+            const SizedBox(height: 6),
             Text(
               word,
               style: context.textTheme.headlineSmall?.copyWith(
@@ -450,7 +691,24 @@ class _WordMeaningCard extends StatelessWidget {
                 fontWeight: FontWeight.w800,
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 2),
+            Text(
+              phonetic,
+              style: context.textTheme.bodyMedium?.copyWith(
+                color: context.colors.onSurfaceVariant,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: AppConstants.spaceSm),
+            Text(
+              'MEANING',
+              style: context.textTheme.labelSmall?.copyWith(
+                color: context.colors.onSurfaceVariant,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.7,
+              ),
+            ),
+            const SizedBox(height: 3),
             Text(
               definition,
               style: context.textTheme.bodyMedium?.copyWith(

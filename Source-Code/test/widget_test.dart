@@ -240,9 +240,16 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('OPPOR'), findsOneWidget);
-    expect(find.text('Daily Word Pair'), findsOneWidget);
+    expect(find.text('Daily Opposite Word'), findsOneWidget);
+    expect(find.text('MEANINGS'), findsOneWidget);
+    expect(find.text('EXAMPLE SENTENCES'), findsOneWidget);
     expect(find.text('Quick Actions'), findsOneWidget);
     expect(find.text('Categories'), findsOneWidget);
+    expect(find.text('Emotions'), findsOneWidget);
+    expect(find.text('Actions'), findsOneWidget);
+    expect(find.text('Nature'), findsOneWidget);
+    expect(find.text('Education'), findsOneWidget);
+    expect(find.text('Daily Life'), findsOneWidget);
     expect(find.text('Home'), findsOneWidget);
     expect(find.text('Explore'), findsOneWidget);
     expect(find.text('Flashcards'), findsWidgets);
@@ -333,7 +340,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Card 1 of 60'), findsOneWidget);
+    expect(find.text('Card 1 of 72'), findsOneWidget);
     expect(find.text('Reveal Opposite'), findsOneWidget);
 
     // Flip the card
@@ -346,13 +353,83 @@ void main() {
     // Grade as Got It! and advance
     await tester.tap(find.text('Got It!'));
     await tester.pumpAndSettle();
-    expect(find.text('Card 2 of 60'), findsOneWidget);
+    expect(find.text('Card 2 of 72'), findsOneWidget);
     expect(controller.stats.masteredCount, 1);
 
     // Undo restores Card 1
     await tester.tap(find.byTooltip('Undo last card'));
     await tester.pumpAndSettle();
-    expect(find.text('Card 1 of 60'), findsOneWidget);
+    expect(find.text('Card 1 of 72'), findsOneWidget);
     expect(controller.stats.masteredCount, 0);
+  });
+
+  testWidgets('Selecting a word shows opposite, meaning, and pronunciation',
+      (tester) async {
+    final controller =
+        OpporController(repository: _InMemoryOppositeRepository());
+    await controller.initialize();
+    controller.toggleSaved('ev_01');
+    controller.setTab(4);
+
+    await tester.pumpWidget(
+      OpporApp(
+        controller: controller,
+        showSplash: false,
+        showOnboarding: false,
+        showAuth: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Saved card shows pronunciation inline before tapping
+    expect(find.textContaining('/hɒt/'), findsOneWidget);
+    expect(find.textContaining('/koʊld/'), findsOneWidget);
+
+    // Open Word Detail screen
+    await tester.tap(find.text('Hot'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('PRONUNCIATION GUIDE (IPA)'), findsOneWidget);
+    expect(find.text('SELECTED WORD'), findsOneWidget);
+    expect(find.text('OPPOSITE WORD'), findsOneWidget);
+    expect(find.text('MEANING'), findsNWidgets(2));
+    expect(
+      find.text('Having a high temperature or giving off strong heat.'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Having a low temperature with little or no warmth.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Learning levels render and launch level-filtered flashcards',
+      (tester) async {
+    final controller =
+        OpporController(repository: _InMemoryOppositeRepository());
+    await controller.initialize();
+
+    await tester.pumpWidget(
+      OpporApp(
+        controller: controller,
+        showSplash: false,
+        showOnboarding: false,
+        showAuth: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Learning Levels'), findsOneWidget);
+    expect(find.text('Beginner'), findsWidgets);
+    expect(find.text('Intermediate'), findsWidgets);
+    expect(find.text('Advanced'), findsWidgets);
+    expect(find.text('A1–A2'), findsOneWidget);
+    expect(find.text('B1–B2'), findsOneWidget);
+    expect(find.text('C1–C2'), findsOneWidget);
+
+    // Launch Beginner flashcards directly from controller helper
+    controller.openFlashcards(difficulty: controller.allPairs.first.difficulty);
+    await tester.pumpAndSettle();
+    expect(find.text('Card 1 of 28'), findsOneWidget);
   });
 }
